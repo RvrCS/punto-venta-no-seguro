@@ -7,11 +7,13 @@ services:
     container_name: pv-mysql
     restart: unless-stopped
     environment:
-      # VULNERABILIDAD: usuario root con password debil
-      MYSQL_ROOT_PASSWORD: root123
-      MYSQL_DATABASE: punto_venta
-      MYSQL_USER: app
-      MYSQL_PASSWORD: app123
+      # CORRECCION HARD-03: credenciales desde .env (fuera de Git). Ya no se usa
+      # MYSQL_USER, porque la imagen le daria ALL PRIVILEGES; el usuario de la app
+      # lo crea database/03-usuario-app.sh con privilegios minimos.
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Falta MYSQL_ROOT_PASSWORD en .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-punto_venta}
+      DB_APP_USER: ${DB_APP_USER:?Falta DB_APP_USER en .env}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Falta DB_APP_PASSWORD en .env}
     command: >
       --local-infile=1
       --log-bin-trust-function-creators=1
@@ -22,8 +24,10 @@ services:
       - mysql-data:/var/lib/mysql
       - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - ./database/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ./database/03-usuario-app.sh:/docker-entrypoint-initdb.d/03-usuario-app.sh:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot123"]
+      # Healthcheck con el usuario de la app (no root); $$ = variable del contenedor
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u\"$$DB_APP_USER\" -p\"$$DB_APP_PASSWORD\" --silent"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -42,8 +46,12 @@ services:
         condition: service_healthy
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/punto_venta?useSSL=false&allowPublicKeyRetrieval=true
-      SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: root123
+      # CORRECCION HARD-03: el backend se conecta con el usuario de minimo privilegio
+      SPRING_DATASOURCE_USERNAME: ${DB_APP_USER:?Falta DB_APP_USER en .env}
+      SPRING_DATASOURCE_PASSWORD: ${DB_APP_PASSWORD:?Falta DB_APP_PASSWORD en .env}
+    # CORRECCION HARD-01: el proceso no puede ganar privilegios (setuid/sudo)
+    security_opt:
+      - no-new-privileges:true
     ports:
       - "8080:8080"
     volumes:

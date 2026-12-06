@@ -24,13 +24,17 @@ spring:
 
   datasource:
     url: jdbc:mysql://mysql:3306/punto_venta?useSSL=false&allowPublicKeyRetrieval=true
-    username: root
-    password: root123
+    # CORRECCION HARD-03: usuario de minimo privilegio; las credenciales llegan por
+    # variables de entorno (.env fuera de Git), no estan en el codigo.
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
     hibernate:
-      ddl-auto: update
+      # CORRECCION HARD-03: el usuario de la app no tiene permisos de DDL;
+      # el esquema lo crea database/init.sql, Hibernate no lo modifica.
+      ddl-auto: none
     show-sql: true
     format-sql: true
     open-in-view: true
@@ -59,17 +63,23 @@ app:
   facturacion:
     api-token: "tok_9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
 
+# CORRECCION HARD-02: actuator minimo. Solo /actuator/health, sin detalles
+# (nada de env, configprops, heapdump, beans, mappings...).
 management:
   endpoints:
+    access:
+      default: none
     web:
       exposure:
-        include: "*"
+        include: health
   endpoint:
     health:
-      show-details: always
+      access: read-only
+      show-details: never
+      show-components: never
   info:
     env:
-      enabled: true
+      enabled: false
 
 logging:
   level:
