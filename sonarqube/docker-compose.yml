@@ -1,0 +1,24 @@
+# SonarQube Community Build (edición gratuita) para analizar el proyecto.
+# Se levanta aparte de la aplicación: es herramienta del equipo, no parte de producción.
+#   docker compose -f sonarqube/docker-compose.yml up -d
+#   http://localhost:9000  (primer acceso: admin / admin)
+name: sonarqube
+
+services:
+  sonarqube:
+    image: sonarqube:community
+    container_name: sonarqube
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+    volumes:
+      - sonar-data:/opt/sonarqube/data
+      - sonar-ext:/opt/sonarqube/extensions
+      - sonar-logs:/opt/sonarqube/logs
+
+volumes:
+  sonar-data:
+  sonar-ext:
+  sonar-logs:
