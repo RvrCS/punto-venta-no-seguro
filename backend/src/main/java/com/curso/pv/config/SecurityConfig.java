@@ -15,6 +15,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 
@@ -54,12 +55,20 @@ public class SecurityConfig {
                 .exceptionHandling(errores -> errores
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
 
-                // VULNERABILIDAD: HTTP Basic habilitado, las credenciales viajan en cada peticion
                 .httpBasic(basic -> { })
                 .formLogin(form -> form.disable())
-                .logout(logout -> logout.disable());
+                .logout(logout -> logout.disable())
+
+                // CORRECCION CTRL-02 (ADR-0008): limita intentos de login por IP antes
+                // de que la peticion llegue al controlador / AuthenticationManager.
+                .addFilterBefore(rateLimitLoginFilter(), BasicAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    @Bean
+    public RateLimitLoginFilter rateLimitLoginFilter() {
+        return new RateLimitLoginFilter();
     }
 
     @Bean
