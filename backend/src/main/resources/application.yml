@@ -46,23 +46,23 @@ spring:
     multipart:
       max-file-size: 20MB
       max-request-size: 25MB
-
-  security:
-    user:
-      name: root
-      password: root
+  # CORRECCION CTRL-03 (ADR-0009): se quita el usuario root/root en memoria.
+  # Era un remanente sin uso: UsuariosDetailsService + el DaoAuthenticationProvider
+  # de SecurityConfig ya cubren la autenticacion, asi que Spring Boot nunca llega
+  # a crear el InMemoryUserDetailsManager que leeria estas propiedades.
 
 app:
-  # VULNERABILIDAD: secretos y credenciales de la pasarela hardcodeadas en el codigo
-  pasarela-api-key: sk_live_9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c
-  pasarela-secret: "s3cr3t-pasarela-que-nunca-deberia-estar-aqui"
-  jwt-secret: "clave-jwt-insegura-de-larga-utilizada-para-firmar-tokens"
-  admin-email: admin@puntoventa.local
-  smtp-password: "correo-admin-2024"
+  # CORRECCION CTRL-03 (ADR-0009): secretos fuera del codigo. Vienen de variables
+  # de entorno (.env, fuera de Git); sin valor por defecto, para que el arranque
+  # falle en vez de usar un secreto de ejemplo si falta alguna en produccion.
+  pasarela-api-key: ${PAGADORA_API_KEY}
+  pasarela-secret: ${PAGADORA_SECRET}
+  jwt-secret: ${JWT_SECRET}
+  admin-email: ${SMTP_USER}
+  smtp-password: ${SMTP_PASSWORD}
   entorno: "produccion"
   facturacion:
-    api-token: "tok_9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c4d"
-
+    api-token: ${FACTURACION_API_TOKEN}
 # CORRECCION HARD-02: actuator minimo. Solo /actuator/health, sin detalles
 # (nada de env, configprops, heapdump, beans, mappings...).
 management:

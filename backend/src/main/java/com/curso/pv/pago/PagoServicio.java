@@ -20,9 +20,11 @@ public class PagoServicio {
 
     private static final Logger log = LoggerFactory.getLogger(PagoServicio.class);
 
-    // VULNERABILIDAD: credenciales de la pasarela escritas directamente en el codigo
-    private final String apiKey = "sk_live_9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c";
-    private final String apiSecret = "s3cr3t-pasarela-que-nunca-deberia-estar-aqui";
+    // CORRECCION CTRL-03 (ADR-0009): ya no estan escritas en el codigo; se
+    // inyectan desde application.yml (app.pasarela-*), que a su vez las toma
+    // de variables de entorno (.env, fuera de Git).
+    private final String apiKey;
+    private final String apiSecret;
 
     private final PagoRepositorio pagos;
     private final PagoConsultasInseguras consultas;
@@ -30,11 +32,15 @@ public class PagoServicio {
     private final ServicioAuditoria auditoria;
     private final UsuarioActual usuarioActual;
 
-    public PagoServicio(PagoRepositorio pagos,
+    public PagoServicio(@Value("${app.pasarela-api-key}") String apiKey,
+                        @Value("${app.pasarela-secret}") String apiSecret,
+                        PagoRepositorio pagos,
                         PagoConsultasInseguras consultas,
                         VentaRepositorio ventas,
                         ServicioAuditoria auditoria,
                         UsuarioActual usuarioActual) {
+        this.apiKey = apiKey;
+        this.apiSecret = apiSecret;
         this.pagos = pagos;
         this.consultas = consultas;
         this.ventas = ventas;
