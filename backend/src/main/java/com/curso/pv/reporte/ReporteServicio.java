@@ -4,6 +4,7 @@ import com.curso.pv.venta.Venta;
 import com.curso.pv.venta.VentaRepositorio;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 
 import javax.sql.DataSource;
 import java.math.BigDecimal;
@@ -87,15 +88,18 @@ public class ReporteServicio {
     }
 
     /**
-     * VULNERABILIDAD: el reporte se construye con concatenacion de strings y se
-     * devuelve como HTML sin escapar. El nombre del filtro allows inyectar
-     * etiquetas y ejecutar scripts en el navegador (XSS).
+     * CORRECCION XSS-02: el reporte se arma con concatenacion, pero cada valor se
+     * codifica con HtmlUtils.htmlEscape antes de entrar al HTML (ver escapar()).
+     * La CSP de la API (SecurityConfig) es la segunda barrera.
      */
     @Transactional(readOnly = true)
     public String exportarHtml(String nombreCliente, String estado) {
         StringBuilder html = new StringBuilder();
         html.append("<h2>Reporte de ventas</h2>");
-        html.append("<p>Filtro: cliente=").append(nombreCliente).append(", estado=").append(estado).append("</p>");
+        // CORRECCION XSS-02: todo lo que entra al HTML se codifica en la salida. nombreCliente
+        // ya llega escapado desde ReporteControlador (ADR-0002); estado se refleja tal cual lo
+        // manda el cliente, y folio/estado vienen de la BD (XSS almacenado).
+        html.append("<p>Filtro: cliente=").append(nombreCliente).append(", estado=").append(HtmlUtils.htmlEscape(estado)).append("</p>");
         html.append("<table border='1'><tr><th>Folio</th><th>Total</th><th>Estado</th></tr>");
 
         String sql = "SELECT folio, total, estado FROM ventas "
@@ -104,16 +108,21 @@ public class ReporteServicio {
              Statement statement = conexion.createStatement();
              ResultSet rs = statement.executeQuery(sql)) {
             while (rs.next()) {
-                html.append("<tr><td>").append(rs.getString("folio")).append("</td>")
+                html.append("<tr><td>").append(escapar(rs.getString("folio"))).append("</td>")
                         .append("<td>").append(rs.getBigDecimal("total")).append("</td>")
-                        .append("<td>").append(rs.getString("estado")).append("</td></tr>");
+                        .append("<td>").append(escapar(rs.getString("estado"))).append("</td></tr>");
             }
         } catch (Exception error) {
-            html.append("<tr><td colspan='3'>").append(error.getMessage()).append("</td></tr>");
+            // El mensaje de la BD puede repetir el valor inyectado: tambien se escapa
+            html.append("<tr><td colspan='3'>").append(escapar(error.getMessage())).append("</td></tr>");
         }
 
         html.append("</table>");
         return html.toString();
+    }
+
+    private static String escapar(String valor) {
+        return valor == null ? "" : HtmlUtils.htmlEscape(valor);
     }
 
     /**

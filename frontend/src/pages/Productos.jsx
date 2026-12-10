@@ -84,8 +84,8 @@ export default function Productos() {
             <tr key={p.id}>
               <td>{p.sku}</td>
               <td>{p.nombre}</td>
-              {/* VULNERABILIDAD (XSS almacenado): descripcion sin escapar */}
-              <td dangerouslySetInnerHTML={{ __html: p.descripcion ?? '' }} />
+              {/* CORRECCION XSS-01: React escapa el texto; ya no se interpreta como HTML */}
+              <td>{p.descripcion ?? ''}</td>
               <td>{p.precio}</td>
               <td>{p.stock}</td>
               <td>
@@ -95,8 +95,8 @@ export default function Productos() {
                     {' | '}
                   </>
                 )}
-                {/* VULNERABILIDAD: enlace sin noopener */}
-                <a href={`/api/productos/${p.id}`} target="_blank">
+                {/* CORRECCION: noopener evita que la pestana nueva controle esta (tabnabbing) */}
+                <a href={`/api/productos/${p.id}`} target="_blank" rel="noopener noreferrer">
                   Ver API
                 </a>
                 {esAdmin() && (

@@ -27,11 +27,11 @@ Leyenda: ✅ cumple · ❌ no cumple · 🔧 corregido en este avance · ⏭️ 
 
 | #   | Control                                              | Estado | Hallazgo | OWASP | STRIDE | Evidencia |
 |-----|------------------------------------------------------|--------|----------|-------|--------|-----------|
-| 2.1 | Sin `dangerouslySetInnerHTML` con datos del usuario  | ❌     | XSS-01, XSS-03 | A03 | Tampering, Information disclosure, Spoofing | `frontend/src/layout/Layout.jsx:64` (username); `Productos.jsx:85`, `Categorias.jsx:67`, `Clientes.jsx:119`, `FacturaDetalle.jsx:59, 78`, `Dashboard.jsx:61` |
-| 2.2 | HTML generado en el servidor codificado en la salida | 🔧     | XSS-02   | A03   | Tampering, Elevation of privilege | `reporte/ReporteControlador.java`: `HtmlUtils.htmlEscape(nombreCliente)`. ADR-0002. **Parcial:** `estado`, los valores de la BD y el mensaje de error siguen sin escapar en `reporte/ReporteServicio.java:95-113` |
-| 2.3 | Validación de entrada en el backend                  | ❌     | XSS-01, XSS-03 | A03 | Tampering | El registro acepta `<img src=x onerror=...>` como username y `producto/ProductoServicio.java:102` guarda HTML tal cual; no hay `@Valid` en el proyecto |
-| 2.4 | `Content-Security-Policy` configurada                | ❌     | XSS-04   | A05   | Tampering, Information disclosure | `config/SecurityConfig.java:33` (`headers(h -> { })`) y `frontend/nginx.conf:8`: ninguna respuesta trae CSP |
-| 2.5 | `X-Content-Type-Options`, `frame-ancestors`          | ❌     | XSS-04   | A05   | Tampering, Spoofing | La API manda los valores por defecto de Spring Security (`nosniff`, `X-Frame-Options: DENY`), pero nginx sirve el frontend sin cabeceras y no existe `frame-ancestors` |
+| 2.1 | Sin `dangerouslySetInnerHTML` con datos del usuario  | 🔧     | XSS-01, XSS-03 | A03 | Tampering, Information disclosure, Spoofing | Los 8 se cambiaron por texto JSX, que React escapa: `frontend/src/layout/Layout.jsx:63` (username); `Productos.jsx:88`, `Categorias.jsx:72`, `Clientes.jsx:122`, `FacturaDetalle.jsx:59, 78`, `Dashboard.jsx:66`. `rel="noopener"` en `Productos.jsx:99`. `frontend/tests/xss.test.js`. ADR-0011 |
+| 2.2 | HTML generado en el servidor codificado en la salida | 🔧     | XSS-02   | A03   | Tampering, Elevation of privilege | `reporte/ReporteControlador.java:45`: `nombreCliente` (ADR-0002). `reporte/ReporteServicio.java:102, 111, 113, 117`: `estado`, valores de la BD y mensaje de error con `HtmlUtils.htmlEscape`. `XssTest`, `ReporteHtmlXssTest`. ADR-0011 |
+| 2.3 | Validación de entrada en el backend                  | 🔧     | XSS-01, XSS-03 | A03 | Tampering | El username solo admite `[A-Za-z0-9._-]` en el registro (`auth/RegistroRequest.java`) y en `usuario/UsuarioRequest.java:11`. `UsernameSinHtmlTest`. Las descripciones de producto, cliente y categoría admiten cualquier texto a propósito: su control es la codificación en la salida (2.1). ADR-0011 |
+| 2.4 | `Content-Security-Policy` configurada                | 🔧     | XSS-04   | A05   | Tampering, Information disclosure | `frontend/nginx.conf:11`: `script-src 'self'` sin `unsafe-inline`, `connect-src 'self'`, `object-src 'none'` (verificado en Chrome sin violaciones). `config/SecurityConfig.java:46-47`: la API manda `default-src 'none'`. `CabecerasCspTest`, `xss.test.js`. ADR-0011 |
+| 2.5 | `X-Content-Type-Options`, `frame-ancestors`          | 🔧     | XSS-04   | A05   | Tampering, Spoofing | `frontend/nginx.conf:11-14`: `frame-ancestors 'none'`, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. La API conserva los de Spring Security y agrega `frame-ancestors 'none'` y `Referrer-Policy` (`config/SecurityConfig.java:46-49`). `CabecerasCspTest`. ADR-0011 |
 
 ## 3. SSRF
 
@@ -91,9 +91,9 @@ Leyenda: ✅ cumple · ❌ no cumple · 🔧 corregido en este avance · ⏭️ 
 | Familia | 🔧 Corregido | ❌ Pendiente |
 |---|---|---|
 | 1. Broken Access Control | 9 | 0 |
-| 2. XSS y CSP | 1 | 4 |
+| 2. XSS y CSP | 5 | 0 |
 | 3. SSRF | 2 | 3 |
 | 4. Exposición de datos sensibles | 2 | 5 |
 | 5. Criptografía | 1 | 5 |
 | 6. Gestión de sesiones | 4 | 4 |
-| **Total** | **19** | **21** |
+| **Total** | **23** | **17** |

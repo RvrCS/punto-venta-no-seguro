@@ -118,8 +118,8 @@ export default function Clientes() {
           {clientes.map((c) => (
             <tr key={c.id}>
               <td>{c.documento}</td>
-              {/* VULNERABILIDAD (XSS almacenado): el nombre se inserta como HTML */}
-              <td dangerouslySetInnerHTML={{ __html: c.nombre }} />
+              {/* CORRECCION XSS-01: React escapa el texto; ya no se interpreta como HTML */}
+              <td>{c.nombre}</td>
               <td>{c.email}</td>
               <td>{c.telefono}</td>
               <td>{c.direccion}</td>

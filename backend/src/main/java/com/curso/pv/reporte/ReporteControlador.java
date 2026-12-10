@@ -35,7 +35,8 @@ public class ReporteControlador {
         return servicio.ventasPorPeriodo(desde, hasta, estado);
     }
 
-    // VULNERABILIDAD: se devuelve HTML sin escapar -> XSS almacenado/reflejado
+    // CORRECCION XSS-02: nombreCliente se escapa aqui (ADR-0002); estado y los datos de la BD,
+    // en ReporteServicio.exportarHtml (ADR-0011)
     @GetMapping(value = "/exportar/html", produces = MediaType.TEXT_HTML_VALUE)
     public String exportarHtml(@RequestParam(required = false) String nombreCliente,
                                @RequestParam(defaultValue = "COMPLETADA") String estado) {

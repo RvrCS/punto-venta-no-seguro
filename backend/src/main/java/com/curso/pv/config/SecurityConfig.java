@@ -19,6 +19,7 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 
 @Configuration
 @EnableWebSecurity
@@ -37,8 +38,15 @@ public class SecurityConfig {
                         .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
                 // CORRECCION BAC-06 (CORS): lista blanca de CorsConfig.corsConfigurationSource
                 .cors(cors -> { })
-                // VULNERABILIDAD: sin CSP ni demas cabeceras de seguridad
-                .headers(headers -> { })
+                // CORRECCION XSS-04: CSP en todas las respuestas de la API. La API solo devuelve
+                // JSON y el reporte HTML, que no necesitan cargar nada: si alguna vez se cuela un
+                // script en una respuesta, el navegador no lo ejecuta. Se conservan los valores
+                // por defecto de Spring (nosniff, X-Frame-Options: DENY, no-cache).
+                .headers(headers -> headers
+                        .contentSecurityPolicy(csp -> csp.policyDirectives(
+                                "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"))
+                        .referrerPolicy(referrer -> referrer
+                                .policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
 
                 // VULNERABILIDAD: la sesion no se renueva al iniciar sesion (session fixation)
                 .sessionManagement(sesion -> sesion

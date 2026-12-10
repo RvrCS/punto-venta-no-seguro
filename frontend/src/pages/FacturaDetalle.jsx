@@ -55,8 +55,8 @@ export default function FacturaDetalle() {
           <tbody>
             {items.map((i) => (
               <tr key={i.id}>
-                {/* VULNERABILIDAD (XSS almacenado): la descripcion del item viene de la DB */}
-                <td dangerouslySetInnerHTML={{ __html: i.descripcion ?? '' }} />
+                {/* CORRECCION XSS-01: React escapa el texto; ya no se interpreta como HTML */}
+                <td>{i.descripcion ?? ''}</td>
                 <td>{i.cantidad}</td>
                 <td>{i.precioUnit}</td>
                 <td>{i.subtotal}</td>
@@ -74,8 +74,8 @@ export default function FacturaDetalle() {
       {venta.observaciones && (
         <section>
           <h2>Observaciones</h2>
-          {/* VULNERABILIDAD (XSS almacenado): se renderiza como HTML */}
-          <p dangerouslySetInnerHTML={{ __html: venta.observaciones }} />
+          {/* CORRECCION XSS-01: React escapa el texto; ya no se interpreta como HTML */}
+          <p>{venta.observaciones}</p>
         </section>
       )}
 
