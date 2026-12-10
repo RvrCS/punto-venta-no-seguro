@@ -23,6 +23,8 @@ import org.springframework.security.web.context.SecurityContextRepository;
 @EnableWebSecurity
 public class SecurityConfig {
 
+    private static final String ADMIN = "ROL_ADMIN";
+
     @Bean
     public SecurityFilterChain cadenaDeSeguridad(HttpSecurity http,
                                                  HttpSessionSecurityContextRepository contextoRepositorio) throws Exception {
@@ -41,15 +43,23 @@ public class SecurityConfig {
                 // VULNERABILIDAD: se reutiliza la sesion existente sin validar su origen
                 .securityContext(contexto -> contexto.securityContextRepository(contextoRepositorio))
 
-                // CORRECCION BAC-01 (ADR-0001): la API deja de ser publica.
+                // BAC-01 (ADR-0001): la API exige sesion.
+                // RBAC: las funciones de administracion solo para ADMIN.
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/salud", "/actuator/health").permitAll()
                         .requestMatchers("/error").permitAll()
+
+                        // Solo ADMIN
+                        .requestMatchers("/api/usuarios/**", "/api/configuracion/**", "/api/diagnostico",
+                                "/api/integraciones/**", "/api/reportes/base-datos").hasAuthority(ADMIN)
+                        .requestMatchers(HttpMethod.POST, "/api/auth/registro").hasAuthority(ADMIN)
+                        .requestMatchers(HttpMethod.GET, "/api/pagos/tarjeta", "/api/pagos/configuracion").hasAuthority(ADMIN)
+                        .requestMatchers(HttpMethod.POST, "/api/productos/**", "/api/categorias/**").hasAuthority(ADMIN)
+                        .requestMatchers(HttpMethod.PUT, "/api/productos/**").hasAuthority(ADMIN)
+                        .requestMatchers(HttpMethod.DELETE, "/api/productos/**", "/api/categorias/**", "/api/clientes/**").hasAuthority(ADMIN)
+
                         .anyRequest().authenticated())
-                //         .requestMatchers("/api/**").permitAll()
-//                        .requestMatchers("/**").permitAll()
-//                        .anyRequest().permitAll())
 
                 // Sin sesion -> 401 (en vez del reto de HTTP Basic)
                 .exceptionHandling(errores -> errores

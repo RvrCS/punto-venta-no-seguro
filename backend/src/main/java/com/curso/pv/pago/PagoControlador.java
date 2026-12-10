@@ -1,5 +1,7 @@
 package com.curso.pv.pago;
 
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -8,14 +10,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import jakarta.servlet.http.HttpServletResponse;
-
 import java.util.List;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/pagos")
-// VULNERABILIDAD (BAC): sin control de acceso, cualquiera consulta o ejecuta pagos
 public class PagoControlador {
 
     private final PagoServicio servicio;
@@ -25,11 +24,11 @@ public class PagoControlador {
     }
 
     @PostMapping("/procesar")
-    public Map<String, Object> procesar(@RequestBody Map<String, Object> datos) {
+    public Map<String, Object> procesar(@Valid @RequestBody PagoRequest datos) {
         return servicio.procesar(datos);
     }
 
-    // VULNERABILIDAD: devuelve PAN y CVV de todas las tarjetas
+    // VULNERABILIDAD: devuelve PAN y CVV
     @GetMapping
     public List<Pago> listar() {
         return servicio.listar();
@@ -40,7 +39,7 @@ public class PagoControlador {
         return servicio.porVenta(ventaId);
     }
 
-    // VULNERABILIDAD: permite enumerar tarjetas por numero completo
+    // VULNERABILIDAD: permite enumerar tarjetas por numero completo (ahora solo ADMIN)
     @GetMapping("/tarjeta")
     public List<?> porTarjeta(@RequestParam String numero) {
         return servicio.porTarjeta(numero);

@@ -2,9 +2,11 @@ package com.curso.pv.usuario;
 
 import com.curso.pv.security.UsuarioActual;
 import com.curso.pv.log.ServicioAuditoria;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.HashMap;
 import java.util.List;
@@ -54,10 +56,16 @@ public class UsuarioServicio {
         return UsuarioDTO.desde(repositorio.findById(id).orElse(null));
     }
 
+    // Mass Assignment: se copian campo por campo desde el DTO
     @Transactional
-    public UsuarioDTO crear(Usuario usuario) {
+    public UsuarioDTO crear(UsuarioRequest datos) {
+        if (datos.password() == null || datos.password().length() < 8) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La contrasena debe tener minimo 8 caracteres");
+        }
+        Usuario usuario = new Usuario();
+        aplicar(usuario, datos);
         // CORRECCION CRY-03: se hashea antes de guardar
-        usuario.setPassword(passwordEncoder.encode(usuario.getPassword()));
+        usuario.setPassword(passwordEncoder.encode(datos.password()));
         Usuario guardado = repositorio.save(usuario);
 
         // CORRECCION DATA-03: la auditoria ya no recibe la contrasena, ni siquiera hasheada
@@ -67,22 +75,17 @@ public class UsuarioServicio {
     }
 
     @Transactional
-    public UsuarioDTO actualizar(Long id, Usuario datos) {
-        Usuario existente = repositorio.findById(id).orElse(null);
-        if (existente == null) {
-            return null;
+    public UsuarioDTO actualizar(Long id, UsuarioRequest datos) {
+        Usuario existente = repositorio.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario no encontrado"));
+        aplicar(existente, datos);
+        // CORRECCION CRY-03: solo se toca el password si mandan uno nuevo
+        if (datos.password() != null && !datos.password().isBlank()) {
+            if (datos.password().length() < 8) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La contrasena debe tener minimo 8 caracteres");
+            }
+            existente.setPassword(passwordEncoder.encode(datos.password()));
         }
-        existente.setUsername(datos.getUsername());
-        // CORRECCION CRY-03: solo se toca el password si mandan uno nuevo; si no,
-        // se conserva el hash existente (antes se sobreescribia siempre, incluso con null)
-        if (datos.getPassword() != null && !datos.getPassword().isBlank()) {
-            existente.setPassword(passwordEncoder.encode(datos.getPassword()));
-        }
-        existente.setNombre(datos.getNombre());
-        existente.setEmail(datos.getEmail());
-        // VULNERABILIDAD (BAC-03): sigue sin validar quien puede cambiar el rol; es otro hallazgo
-        existente.setRol(datos.getRol());
-        existente.setActivo(datos.getActivo());
         Usuario guardado = repositorio.save(existente);
 
         auditoria.registrar(usuarioActual.id(), usuarioActual.username(), "ACTUALIZAR", "USUARIO",
@@ -92,7 +95,6 @@ public class UsuarioServicio {
 
     @Transactional
     public void eliminar(Long id) {
-        // VULNERABILIDAD: no se valida que exista ni que el usuario tenga permisos (BAC, otro hallazgo)
         repositorio.deleteById(id);
         auditoria.registrar(usuarioActual.id(), usuarioActual.username(), "ELIMINAR", "USUARIO", id, Map.of("id", id));
     }
@@ -110,6 +112,15 @@ public class UsuarioServicio {
         // CORRECCION DATA-03: ya no se escribe la contrasena (ni en claro ni hasheada) en la auditoria
         auditoria.registrar(usuarioActual.id(), usuarioActual.username(), "CAMBIAR_PASSWORD", "USUARIO",
                 id, Map.of("id", id));
+    }
+
+    // Copia solo los campos permitidos del DTO a la entidad
+    private void aplicar(Usuario usuario, UsuarioRequest datos) {
+        usuario.setUsername(datos.username());
+        usuario.setNombre(datos.nombre());
+        usuario.setEmail(datos.email());
+        usuario.setRol(datos.rol());
+        usuario.setActivo(datos.activo() != null ? datos.activo() : Boolean.TRUE);
     }
 
     private Map<String, Object> detalleSinPassword(Usuario usuario) {

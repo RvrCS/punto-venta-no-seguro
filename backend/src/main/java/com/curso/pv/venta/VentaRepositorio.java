@@ -7,4 +7,6 @@ import java.util.List;
 public interface VentaRepositorio extends JpaRepository<Venta, Long> {
 
     List<Venta> findByClienteId(Long clienteId);
+
+    List<Venta> findByUsuarioId(Long usuarioId);
 }

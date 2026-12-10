@@ -2,18 +2,24 @@ package com.curso.pv.pago;
 
 import com.curso.pv.log.ServicioAuditoria;
 import com.curso.pv.security.UsuarioActual;
+import com.curso.pv.venta.Venta;
 import com.curso.pv.venta.VentaRepositorio;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class PagoServicio {
@@ -48,30 +54,39 @@ public class PagoServicio {
         this.usuarioActual = usuarioActual;
     }
 
+    // BOLA: solo puedes cobrar/consultar pagos de TUS ventas (el ADMIN puede todas)
+    private Venta ventaDelUsuario(Long id) {
+        Venta venta = ventas.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Venta no encontrada"));
+        if (!usuarioActual.esAdmin() && !Objects.equals(venta.getUsuarioId(), usuarioActual.id())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "No tienes acceso a esta venta");
+        }
+        return venta;
+    }
+
     /**
      * VULNERABILIDAD: la pasarela es simulada, pero el backend guarda el PAN y el
      * CVV completos sin cifrar y devuelve la respuesta con toda la informacion.
-     * Tampoco hay validacion de tarjeta ni verificacion de firma de la peticion.
      */
     @Transactional
-    public Map<String, Object> procesar(Map<String, Object> datos) {
+    public Map<String, Object> procesar(PagoRequest datos) {
         Map<String, Object> respuesta = new HashMap<>();
 
-        Long ventaId = Long.valueOf(String.valueOf(datos.get("ventaId")));
-        String metodo = (String) datos.getOrDefault("metodo", "TARJETA");
-        String titular = (String) datos.get("titular");
-        String numeroTarjeta = (String) datos.get("numeroTarjeta");
-        String cvv = (String) datos.get("cvv");
-        String vencimiento = (String) datos.get("fechaVencimiento");
+        Venta venta = ventaDelUsuario(datos.ventaId());
+        if ("ANULADA".equals(venta.getEstado())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "La venta esta anulada");
+        }
+        Long ventaId = venta.getId();
+        String metodo = datos.metodo() != null ? datos.metodo() : "TARJETA";
+        String titular = datos.titular();
+        String numeroTarjeta = datos.numeroTarjeta();
+        String cvv = datos.cvv();
+        String vencimiento = datos.fechaVencimiento();
+        BigDecimal monto = venta.getTotal();             // el monto lo pone el servidor
 
         // VULNERABILIDAD: datos de tarjeta escritos en el log del contenedor
         log.info("Procesando pago con la pasarela apiKey={} apiSecret={} tarjeta={} cvv={} titular={}",
                 apiKey, apiSecret, numeroTarjeta, cvv, titular);
-
-        // VULNERABILIDAD: no se valida que la venta exista ni que el monto coincida
-        BigDecimal monto = datos.get("monto") != null
-                ? new BigDecimal(String.valueOf(datos.get("monto")))
-                : BigDecimal.ZERO;
 
         Pago pago = new Pago();
         pago.setVentaId(ventaId);
@@ -100,14 +115,21 @@ public class PagoServicio {
         return respuesta;
     }
 
-    // VULNERABILIDAD: expone todos los pagos con PAN y CVV a cualquier solicitante
+    // BOLA: el ADMIN ve todos los pagos; un vendedor solo los de sus ventas
     @Transactional(readOnly = true)
     public List<Pago> listar() {
-        return pagos.findAll();
+        if (usuarioActual.esAdmin()) {
+            return pagos.findAll();
+        }
+        Set<Long> mias = ventas.findByUsuarioId(usuarioActual.id()).stream()
+                .map(Venta::getId)
+                .collect(Collectors.toSet());
+        return pagos.findAll().stream().filter(p -> mias.contains(p.getVentaId())).toList();
     }
 
     @Transactional(readOnly = true)
     public List<Pago> porVenta(Long ventaId) {
+        ventaDelUsuario(ventaId);
         return pagos.findByVentaId(ventaId);
     }
 

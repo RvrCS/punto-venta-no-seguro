@@ -1,6 +1,7 @@
 package com.curso.pv.venta;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -65,7 +66,7 @@ public class VentaControlador {
     // ---------------- Checkout ----------------
 
     @PostMapping("/checkout")
-    public Map<String, Object> checkout(@RequestBody Map<String, Object> datos, HttpServletRequest request) {
+    public Map<String, Object> checkout(@Valid @RequestBody CheckoutRequest datos, HttpServletRequest request) {
         return servicio.checkout(datos, request);
     }
 
@@ -79,7 +80,7 @@ public class VentaControlador {
     // VULNERABILIDAD (SQLi): estado y fecha se interpolan en la consulta
     @GetMapping("/buscar")
     public List<?> buscar(@RequestParam(required = false) String estado,
-                              @RequestParam(required = false) String desde) {
+                          @RequestParam(required = false) String desde) {
         return servicio.buscar(estado, desde);
     }
 
@@ -88,7 +89,6 @@ public class VentaControlador {
         return servicio.porCliente(clienteId);
     }
 
-    // VULNERABILIDAD (BAC): no se comprueba que la venta pertenezca al usuario
     @GetMapping("/{id}")
     public Venta obtener(@PathVariable Long id) {
         return servicio.obtener(id);
@@ -99,7 +99,6 @@ public class VentaControlador {
         return servicio.itemsDe(id);
     }
 
-    // VULNERABILIDAD (BAC): cualquiera puede anular una venta
     @PostMapping("/{id}/anular")
     public Venta anular(@PathVariable Long id, @RequestParam(required = false) String motivo) {
         return servicio.anular(id, motivo);
@@ -114,7 +113,7 @@ public class VentaControlador {
 
     @GetMapping("/inventario/movimientos")
     public List<?> buscarMovimientos(@RequestParam(required = false) String tipo,
-                                                        @RequestParam(required = false) String desde) {
+                                     @RequestParam(required = false) String desde) {
         return servicio.buscarMovimientos(tipo, desde);
     }
 }
