@@ -6,7 +6,8 @@ export default function Reportes() {
   const [resumen, setResumen] = useState(null)
   const [tablas, setTablas] = useState([])
   const [filtros, setFiltros] = useState({ desde: '2000-01-01', hasta: '2099-12-31', estado: 'COMPLETADA' })
-  const [url, setUrl] = useState('http://169.254.169.254/latest/meta-data/')
+  // CORRECCION SSRF (ADR-0012): ya no se sugiere la URL de metadatos de la nube
+  const [url, setUrl] = useState('https://')
   const [salida, setSalida] = useState(null)
   const [error, setError] = useState(null)
 
@@ -31,7 +32,7 @@ export default function Reportes() {
     setSalida(data)
   }
 
-  // VULNERABILIDAD (SSRF): el usuario decide a que URL accede el servidor
+  // CORRECCION SSRF (ADR-0012): el backend solo acepta https a proveedores de su lista blanca
   const consultarUrl = async (evento) => {
     evento.preventDefault()
     setError(null)
@@ -109,7 +110,11 @@ export default function Reportes() {
         </form>
       </section>
 
-      {salida && <pre style={{ background: '#e0f2fe', padding: 12 }}>{String(salida)}</pre>}
+      {salida && (
+        <pre style={{ background: '#e0f2fe', padding: 12 }}>
+          {typeof salida === 'string' ? salida : JSON.stringify(salida, null, 2)}
+        </pre>
+      )}
       {error && <pre style={{ color: 'crimson' }}>{JSON.stringify(error, null, 2)}</pre>}
     </div>
   )

@@ -3,12 +3,13 @@ package com.curso.pv.integracion;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RequestCallback;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import java.io.InputStream;
+import java.net.URI;
 import java.net.http.HttpClient;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 import java.util.HashMap;
@@ -24,6 +25,13 @@ public class IntegracionServicio {
 
     private final RestTemplate cliente = crearCliente();
 
+    // CORRECCION SSRF-01/02/03 (ADR-0012): ninguna URL del usuario llega al cliente sin pasar por aqui
+    private final ValidadorDeDestino validador;
+
+    public IntegracionServicio(ValidadorDeDestino validador) {
+        this.validador = validador;
+    }
+
     private static RestTemplate crearCliente() {
         HttpClient http = HttpClient.newBuilder()
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -34,89 +42,71 @@ public class IntegracionServicio {
         return new RestTemplate(fabrica);
     }
 
-    private String get(String url) {
-        return cliente.execute(url, HttpMethod.GET, null, resp -> {
+    // CORRECCION SSRF-01/02 (ADR-0012): de la respuesta solo se conserva el codigo HTTP y
+    // cuantos bytes llegaron (como maximo MAX_BYTES); el contenido no sale del servidor
+    private record Resultado(int codigoHttp, int longitud) { }
+
+    private Resultado ejecutar(URI destino, HttpMethod metodo, RequestCallback peticion) {
+        return cliente.execute(destino, metodo, peticion, resp -> {
             try (InputStream in = resp.getBody()) {
-                return new String(in.readNBytes(MAX_BYTES), StandardCharsets.UTF_8);
+                return new Resultado(resp.getStatusCode().value(), in.readNBytes(MAX_BYTES).length);
             }
         });
     }
 
     /**
-     * VULNERABILIDAD (SSRF): el backend realiza la peticion a una URL que elige
-     * el usuario sin ninguna validacion. Permite:
-     *   - alcanzar servicios internos (localhost, red interna)
-     *   - consultar metadatos de la nube en 169.254.169.254
-     *   - leer archivos locales con el esquema file://
-     *   - redirigir el trafico a terceros (pivote para escanear puertos)
+     * CORRECCION SSRF-01/02 (ADR-0012). Antes el backend pedia cualquier URL (localhost,
+     * mysql, adminer, 169.254.169.254, file://) y devolvia el contenido y el error crudo.
+     * Ahora:
+     *   - la URL pasa por ValidadorDeDestino (https, puerto 443, lista blanca, IP publica);
+     *   - se devuelve solo si respondio, el codigo HTTP y cuantos bytes llegaron.
      */
     public Map<String, Object> consultarUrl(String url) {
-        Map<String, Object> respuesta = new HashMap<>();
-
-        // VULNERABILIDAD: se registra la URL solicitada en el log
-        log.info("Consultando URL externa solicitada por el cliente: {}", url);
-
-        try {
-            String cuerpo = get(url);
-
-            respuesta.put("url", url);
-            respuesta.put("estado", "OK");
-            // VULNERABILIDAD: se devuelve el contenido completo de la respuesta interna
-            respuesta.put("contenido", cuerpo);
-            respuesta.put("longitud", cuerpo != null ? cuerpo.length() : 0);
-        } catch (Exception error) {
-            respuesta.put("url", url);
-            respuesta.put("estado", "ERROR");
-            // VULNERABILIDAD: se filtra el detalle del error, que revela la topologia interna
-            respuesta.put("error", error.getMessage());
-        }
-
-        return respuesta;
+        URI destino = validador.validar(url); // 400 si no es un proveedor permitido
+        log.info("Consultando proveedor {}", destino.getHost());
+        return llamar(destino, HttpMethod.GET, null);
     }
 
     /**
-     * VULNERABILIDAD (SSRF con metodo POST): misma vulnerabilidad que consultarUrl,
-     * pero permite enviar un cuerpo y cabeceras al servicio interno.
+     * CORRECCION SSRF-03 (ADR-0012): mismo filtro que consultarUrl. El cuerpo solo puede
+     * ir a un proveedor de la lista blanca, y la respuesta tampoco se devuelve. Ademas,
+     * ahora la respuesta tambien se lee con el limite de MAX_BYTES (antes no lo tenia).
      */
     public Map<String, Object> enviarPost(String url, Map<String, Object> cuerpo) {
-        Map<String, Object> respuesta = new HashMap<>();
-
-        log.info("POST a URL externa solicitada por el cliente: {}", url);
-
-        try {
-            String resultado = cliente.postForObject(url, cuerpo, String.class);
-            respuesta.put("url", url);
-            respuesta.put("estado", "OK");
-            respuesta.put("contenido", resultado);
-        } catch (Exception error) {
-            respuesta.put("url", url);
-            respuesta.put("estado", "ERROR");
-            respuesta.put("error", error.getMessage());
-        }
-
-        return respuesta;
+        URI destino = validador.validar(url);
+        log.info("POST a proveedor {}", destino.getHost());
+        return llamar(destino, HttpMethod.POST, cliente.httpEntityCallback(cuerpo));
     }
 
     /**
-     * VULNERABILIDAD: verifica si un host responde, lo que sirve para escanear
-     * puertos y descubrir servicios internos de la red del contenedor.
+     * CORRECCION SSRF-01 (ADR-0012): ya no sirve para escanear puertos. Solo acepta
+     * proveedores de la lista blanca en el 443 y responde si estan disponibles, sin el
+     * error de Java (que distinguia "puerto cerrado" de "host inexistente").
      */
     public Map<String, Object> verificarHost(String host, Integer puerto) {
+        URI destino = validador.validar("https://" + host + ":" + puerto + "/");
+        Map<String, Object> resultado = llamar(destino, HttpMethod.GET, null);
+
         Map<String, Object> respuesta = new HashMap<>();
-        String url = "http://" + host + ":" + puerto + "/";
+        respuesta.put("host", destino.getHost());
+        respuesta.put("disponible", "OK".equals(resultado.get("estado")));
+        return respuesta;
+    }
 
+    private Map<String, Object> llamar(URI destino, HttpMethod metodo, RequestCallback peticion) {
+        Map<String, Object> respuesta = new HashMap<>();
+        respuesta.put("url", destino.toString());
         try {
-            get(url);
-            respuesta.put("host", host);
-            respuesta.put("puerto", puerto);
-            respuesta.put("abierto", true);
+            Resultado resultado = ejecutar(destino, metodo, peticion);
+            respuesta.put("estado", "OK");
+            respuesta.put("codigoHttp", resultado.codigoHttp());
+            respuesta.put("longitud", resultado.longitud());
         } catch (Exception error) {
-            respuesta.put("host", host);
-            respuesta.put("puerto", puerto);
-            respuesta.put("abierto", false);
-            respuesta.put("error", error.getMessage());
+            // El detalle (host inexistente, conexion rechazada, timeout...) solo va al log
+            log.warn("Fallo la llamada a {}: {}", destino.getHost(), error.toString());
+            respuesta.put("estado", "ERROR");
+            respuesta.put("mensaje", "No se pudo contactar al proveedor");
         }
-
         return respuesta;
     }
 }
