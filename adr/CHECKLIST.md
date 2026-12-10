@@ -37,11 +37,11 @@ Leyenda: ✅ cumple · ❌ no cumple · 🔧 corregido en este avance · ⏭️ 
 
 | #   | Control                                        | Estado | Hallazgo | OWASP | STRIDE | Evidencia |
 |-----|------------------------------------------------|--------|----------|-------|--------|-----------|
-| 3.1 | Lista blanca de hosts/esquemas                 | ❌     | SSRF-02, SSRF-03 | A10 | Information disclosure, Tampering, Elevation of privilege | `integracion/IntegracionServicio.java` `consultarUrl` y `enviarPost` usan la URL del usuario tal cual (p. ej. `http://localhost:8080/api/configuracion`, `http://adminer:8080/`) |
-| 3.2 | Bloqueo de IPs privadas, loopback y link-local | ❌     | SSRF-01, SSRF-02, SSRF-03 | A10 | Information disclosure, Elevation of privilege | No se resuelve ni valida la IP de destino; `verificarHost` escanea `mysql:3306` y `adminer:8080` |
-| 3.3 | Sin seguir redirecciones                       | 🔧     | SSRF-04  | A10   | Information disclosure | `HttpClient.Redirect.NEVER`. ADR-0006 |
-| 3.4 | No se devuelve el contenido/error crudo        | ❌     | SSRF-01, SSRF-02 | A10 | Information disclosure | `IntegracionServicio`: `consultarUrl` devuelve `contenido` y `error.getMessage()`; `verificarHost` devuelve `abierto` y el error de Java. El contenido ya está limitado a 100 KB (SSRF-04) |
-| 3.5 | Timeouts en el cliente HTTP                    | 🔧     | SSRF-04  | A10   | Denial of service | Connect 2 s, read 3 s, máximo 100 KB. ADR-0006 |
+| 3.1 | Lista blanca de hosts/esquemas                 | 🔧     | SSRF-02, SSRF-03 | A10 | Information disclosure, Tampering, Elevation of privilege | `integracion/ValidadorDeDestino.java:74-86`: solo `https`, puerto 443, sin credenciales en la URL y host exacto de `app.integraciones.hosts-permitidos` (vacía por defecto, `application.yml:64`). `consultarUrl`, `enviarPost` y `verificarHost` validan antes de llamar (`IntegracionServicio.java:65, 76, 87`). `ValidadorDeDestinoTest`, `SsrfEndpointsTest`. ADR-0012 |
+| 3.2 | Bloqueo de IPs privadas, loopback y link-local | 🔧     | SSRF-01, SSRF-02, SSRF-03 | A10 | Information disclosure, Elevation of privilege | `integracion/ValidadorDeDestino.java:88-97`: se resuelve el host y se rechaza si alguna IP es loopback, privada, link-local (`169.254.169.254`), `100.64/10`, `fc00::/7` o IPv4 dentro de IPv6 (`esIpInterna`). `verificarHost` ya no escanea `mysql:3306` ni `adminer:8080`. `IntegracionSsrfTest` (el servicio interno recibe 0 peticiones). ADR-0012. Riesgo residual: DNS rebinding de un proveedor de la lista |
+| 3.3 | Sin seguir redirecciones                       | 🔧     | SSRF-04  | A10   | Information disclosure | `integracion/IntegracionServicio.java:37`: `HttpClient.Redirect.NEVER`. `IntegracionServicioTest` (302 sin seguir). ADR-0006 |
+| 3.4 | No se devuelve el contenido/error crudo        | 🔧     | SSRF-01, SSRF-02 | A10 | Information disclosure | `integracion/IntegracionServicio.java:96-110`: solo `estado`, `codigoHttp` y `longitud`; si falla, "No se pudo contactar al proveedor" (el detalle va al log). `verificarHost` solo responde `disponible`. Destino rechazado: 400 `Destino no permitido`, sin motivo. `IntegracionSsrfTest`, `SsrfEndpointsTest`. ADR-0012 |
+| 3.5 | Timeouts en el cliente HTTP                    | 🔧     | SSRF-04  | A10   | Denial of service | Connect 2 s, read 3 s, máximo 100 KB (`integracion/IntegracionServicio.java:38-41, 52`), ahora también en `enviarPost`. ADR-0006, ADR-0012 |
 
 ## 4. Exposición de datos sensibles
 
@@ -92,8 +92,8 @@ Leyenda: ✅ cumple · ❌ no cumple · 🔧 corregido en este avance · ⏭️ 
 |---|---|---|
 | 1. Broken Access Control | 9 | 0 |
 | 2. XSS y CSP | 5 | 0 |
-| 3. SSRF | 2 | 3 |
+| 3. SSRF | 5 | 0 |
 | 4. Exposición de datos sensibles | 2 | 5 |
 | 5. Criptografía | 1 | 5 |
 | 6. Gestión de sesiones | 4 | 4 |
-| **Total** | **23** | **17** |
+| **Total** | **26** | **14** |

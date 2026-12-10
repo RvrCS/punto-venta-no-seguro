@@ -19,7 +19,8 @@ public class IntegracionControlador {
         this.servicio = servicio;
     }
 
-    // VULNERABILIDAD (SSRF): el usuario decide a que URL accede el servidor
+    // CORRECCION SSRF (ADR-0012): la URL la sigue mandando el usuario, pero IntegracionServicio
+    // solo la usa si es https a un proveedor de la lista blanca; si no, responde 400
     @PostMapping("/consultar-url")
     public Map<String, Object> consultar(@RequestParam String url) {
         return servicio.consultarUrl(url);
@@ -30,9 +31,9 @@ public class IntegracionControlador {
         return servicio.enviarPost(url, cuerpo);
     }
 
-    // VULNERABILIDAD: escaneo de puertos internos
+    // CORRECCION SSRF-01 (ADR-0012): solo proveedores de la lista blanca en el 443; ya no escanea puertos
     @GetMapping("/verificar-host")
-    public Map<String, Object> verificar(@RequestParam String host, @RequestParam(defaultValue = "80") Integer puerto) {
+    public Map<String, Object> verificar(@RequestParam String host, @RequestParam(defaultValue = "443") Integer puerto) {
         return servicio.verificarHost(host, puerto);
     }
 }

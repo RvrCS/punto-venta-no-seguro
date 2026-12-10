@@ -6,9 +6,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import com.curso.pv.integracion.IntegracionServicio;
+import com.curso.pv.integracion.ValidadorDeDestino;
+import java.net.URI;
 import java.net.InetSocketAddress;
 import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Prueba del hallazgo SSRF-04
@@ -17,7 +22,16 @@ public class IntegracionServicioTest {
 
     private HttpServer servidor;
     private String base;
-    private final IntegracionServicio servicio = new IntegracionServicio();
+    // ADR-0012: el validador real rechaza 127.0.0.1. Esta prueba solo mide el cliente HTTP
+    // (SSRF-04), asi que usa un validador que deja pasar la URL; las reglas del validador
+    // se prueban en integracion/ValidadorDeDestinoTest e integracion/IntegracionSsrfTest.
+    private final IntegracionServicio servicio = new IntegracionServicio(validadorQueTodoPermite());
+
+    private static ValidadorDeDestino validadorQueTodoPermite() {
+        ValidadorDeDestino validador = mock(ValidadorDeDestino.class);
+        when(validador.validar(anyString())).thenAnswer(i -> URI.create(i.getArgument(0)));
+        return validador;
+    }
 
     @BeforeEach
     void iniciar() throws Exception {
@@ -60,7 +74,8 @@ public class IntegracionServicioTest {
     @DisplayName("No sigue redirecciones")
     void noSigueRedirecciones() {
         Map<String, Object> r = servicio.consultarUrl(base + "/redir");
-        assertThat(String.valueOf(r.get("contenido"))).doesNotContain("DATO-INTERNO");
+        // ADR-0012 ya no devuelve el contenido; si siguiera la redireccion, /secreto daria 200
+        assertThat(r.get("codigoHttp")).isEqualTo(302);
     }
 
     @Test
@@ -78,6 +93,6 @@ public class IntegracionServicioTest {
     @DisplayName("Limita el tamano de la respuesta")
     void limitaTamano() {
         Map<String, Object> r = servicio.consultarUrl(base + "/grande");
-        assertThat(String.valueOf(r.get("contenido")).length()).isLessThanOrEqualTo(100_000);
+        assertThat((Integer) r.get("longitud")).isLessThanOrEqualTo(100_000);
     }
 }

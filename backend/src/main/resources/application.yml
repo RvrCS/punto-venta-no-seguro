@@ -56,6 +56,12 @@ app:
   # Separados por coma; se puede sobreescribir con la variable APP_CORS_ORIGENES.
   cors:
     origenes: ${APP_CORS_ORIGENES:http://localhost:5173}
+  # CORRECCION SSRF-01/02/03 (ADR-0012): proveedores a los que el backend puede llamar
+  # desde /api/integraciones (solo https y puerto 443). Separados por coma, por ejemplo
+  # APP_INTEGRACIONES_HOSTS=api.pagadora.com,api.facturacion.com
+  # Vacio = ninguno: las integraciones quedan cerradas hasta que se configuren.
+  integraciones:
+    hosts-permitidos: ${APP_INTEGRACIONES_HOSTS:}
   # CORRECCION CTRL-03 (ADR-0009): secretos fuera del codigo. Vienen de variables
   # de entorno (.env, fuera de Git); sin valor por defecto, para que el arranque
   # falle en vez de usar un secreto de ejemplo si falta alguna en produccion.
