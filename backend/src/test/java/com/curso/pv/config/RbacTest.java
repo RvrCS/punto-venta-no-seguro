@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -48,7 +49,8 @@ class RbacTest {
             "DELETE, /api/clientes/1",
     })
     void vendedorNoEntraAFuncionesDeAdmin(String metodo, String ruta) throws Exception {
-        mvc.perform(request(HttpMethod.valueOf(metodo), ruta).with(VENDEDOR))
+        // csrf(): con token valido, el 403 solo puede venir de la regla de rol (no de CSRF)
+        mvc.perform(request(HttpMethod.valueOf(metodo), ruta).with(VENDEDOR).with(csrf()))
                 .andExpect(status().isForbidden());
     }
 
@@ -59,7 +61,7 @@ class RbacTest {
             "DELETE, /api/productos/1",
     })
     void adminSiEntra(String metodo, String ruta) throws Exception {
-        int codigo = mvc.perform(request(HttpMethod.valueOf(metodo), ruta).with(ADMIN))
+        int codigo = mvc.perform(request(HttpMethod.valueOf(metodo), ruta).with(ADMIN).with(csrf()))
                 .andReturn().getResponse().getStatus();
         assertThat(codigo).isNotIn(401, 403);
     }
@@ -73,7 +75,7 @@ class RbacTest {
             "GET,  /api/ventas",
     })
     void vendedorSigueVendiendo(String metodo, String ruta) throws Exception {
-        int codigo = mvc.perform(request(HttpMethod.valueOf(metodo), ruta).with(VENDEDOR))
+        int codigo = mvc.perform(request(HttpMethod.valueOf(metodo), ruta).with(VENDEDOR).with(csrf()))
                 .andReturn().getResponse().getStatus();
         assertThat(codigo).isNotIn(401, 403);
     }

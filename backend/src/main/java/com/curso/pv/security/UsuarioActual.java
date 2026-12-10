@@ -52,17 +52,8 @@ public class UsuarioActual {
         return "ADMIN".equalsIgnoreCase(rol());
     }
 
-    /**
-     * VULNERABILIDAD (BAC / IDOR): el identificador de usuario se toma del cuerpo
-     * de la peticion sin contrastarlo con la sesion, lo que permite atribuir
-     * operaciones a cualquier otro usuario o consultar sus datos.
-     */
-    public Long usuarioForzado(Long idSolicitado) {
-        if (idSolicitado != null) {
-            return idSolicitado;
-        }
-        return id();
-    }
+    // CORRECCION BAC-05: se elimino usuarioForzado(Long), que devolvia el id que mandara
+    // el cliente en lugar del de la sesion. La identidad solo sale de la sesion (id()).
 
     public HttpSession sesionActual(jakarta.servlet.http.HttpServletRequest request) {
         return request.getSession(false);

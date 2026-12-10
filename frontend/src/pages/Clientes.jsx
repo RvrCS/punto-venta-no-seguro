@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react'
 import cliente from '../api/client'
+import { useAuth } from '../auth/ContextoAuth.jsx'
 
 const VACIO = { documento: '', nombre: '', email: '', telefono: '', direccion: '', activo: true }
 
 export default function Clientes() {
+  // Los vendedores registran y editan clientes; solo ADMIN los elimina (BAC-03)
+  const { esAdmin } = useAuth()
   const [clientes, setClientes] = useState([])
   const [form, setForm] = useState(VACIO)
   const [texto, setTexto] = useState('')
@@ -122,8 +125,12 @@ export default function Clientes() {
               <td>{c.direccion}</td>
               <td>
                 <button onClick={() => editar(c)}>Editar</button>
-                {' | '}
-                <button onClick={() => eliminar(c.id)}>Eliminar</button>
+                {esAdmin() && (
+                  <>
+                    {' | '}
+                    <button onClick={() => eliminar(c.id)}>Eliminar</button>
+                  </>
+                )}
               </td>
             </tr>
           ))}
@@ -131,4 +138,4 @@ export default function Clientes() {
       </table>
     </div>
   )
-}
+}

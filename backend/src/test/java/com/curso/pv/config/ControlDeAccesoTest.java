@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -65,7 +66,8 @@ class ControlDeAccesoTest {
             "GET,    /actuator/env",
     })
     void anonimoRecibe401(String metodo, String ruta) throws Exception {
-        mvc.perform(request(HttpMethod.valueOf(metodo), ruta))
+        // Con token CSRF valido: lo que se prueba aqui es la autenticacion, no el CSRF
+        mvc.perform(request(HttpMethod.valueOf(metodo), ruta).with(csrf()))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -77,7 +79,7 @@ class ControlDeAccesoTest {
             "POST, /api/auth/logout",
     })
     void rutasPublicasSiguenAbiertas(String metodo, String ruta) throws Exception {
-        int codigo = mvc.perform(request(HttpMethod.valueOf(metodo), ruta))
+        int codigo = mvc.perform(request(HttpMethod.valueOf(metodo), ruta).with(csrf()))
                 .andReturn().getResponse().getStatus();
         assertThat(codigo).isNotIn(401, 403);
     }
@@ -92,10 +94,10 @@ class ControlDeAccesoTest {
             "POST, /api/ventas/checkout",
             "GET,  /api/ventas",
             "POST, /api/pagos/procesar",
-            "GET,  /api/reportes/resumen",
+            "GET,  /api/pagos",
     })
     void conSesionSePermite(String metodo, String ruta) throws Exception {
-        int codigo = mvc.perform(request(HttpMethod.valueOf(metodo), ruta).with(CON_SESION))
+        int codigo = mvc.perform(request(HttpMethod.valueOf(metodo), ruta).with(CON_SESION).with(csrf()))
                 .andReturn().getResponse().getStatus();
         assertThat(codigo).isNotIn(401, 403);
     }

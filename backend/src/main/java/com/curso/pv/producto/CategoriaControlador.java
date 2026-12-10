@@ -47,6 +47,7 @@ public class CategoriaControlador {
 
     @DeleteMapping("/{id}")
     public void eliminar(@PathVariable Long id) {
-        // VULNERABILIDAD (BAC): no se valida rol ni existencia
+        // CORRECCION BAC-03: solo ROL_ADMIN llega aqui (regla DELETE /api/categorias/** en SecurityConfig).
+        // PENDIENTE (funcional, no de seguridad): el metodo no borra nada todavia.
     }
 }

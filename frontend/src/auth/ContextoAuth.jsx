@@ -3,9 +3,17 @@ import cliente from '../api/client'
 
 const ContextoAuth = createContext(null)
 
-// VULNERABILIDAD: la sesion y las credenciales se guardan en localStorage,
-// accesible desde cualquier script inyectado en la pagina (XSS -> robo de sesion)
+// Solo se recuerda el nombre y los roles para pintar el menu. Ocultar opciones en el
+// frontend es comodidad, no seguridad: el backend decide (SecurityConfig + servicios).
 const CLAVE_USUARIO = 'pv_usuario'
+
+// /auth/login y /auth/yo responden { username, autoridades }. Se normaliza a la misma
+// forma: antes, tras recargar la pagina, "authorities" quedaba vacio y un ADMIN perdia
+// su menu aunque el backend si le reconocia el rol.
+const aSesion = (data) => ({
+  username: data?.username,
+  authorities: data?.autoridades ?? [],
+})
 
 export function ProveedorAuth({ children }) {
   const [usuario, setUsuario] = useState(() => {
@@ -18,11 +26,13 @@ export function ProveedorAuth({ children }) {
   const [cargando, setCargando] = useState(true)
 
   useEffect(() => {
+    // Esta llamada tambien entrega la cookie XSRF-TOKEN que axios usa en los POST
     cliente
       .get('/auth/yo')
       .then((r) => {
-        setUsuario(r.data)
-        localStorage.setItem(CLAVE_USUARIO, JSON.stringify(r.data))
+        const sesion = aSesion(r.data)
+        setUsuario(sesion)
+        localStorage.setItem(CLAVE_USUARIO, JSON.stringify(sesion))
       })
       .catch(() => {
         setUsuario(null)
@@ -33,12 +43,11 @@ export function ProveedorAuth({ children }) {
 
   const login = async (username, password) => {
     const { data } = await cliente.post('/auth/login', { username, password })
-    // VULNERABILIDAD: el backend devuelve las credenciales y se guardan en el navegador
-    const sesion = {
-      username: data.usuario?.username ?? username,
-      authorities: data.autoridades,
-      credenciales: data.credenciales,
+    // Defensa extra: sin username en la respuesta no hay sesion, aunque el codigo sea 200
+    if (!data?.username) {
+      throw new Error('Credenciales invalidas')
     }
+    const sesion = aSesion(data)
     setUsuario(sesion)
     localStorage.setItem(CLAVE_USUARIO, JSON.stringify(sesion))
     return sesion

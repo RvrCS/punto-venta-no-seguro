@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import cliente from '../api/client'
 
-const ROLES = ['VENDEDOR', 'ADMIN', 'CLIENTE']
 
 export default function Registro() {
   const navegar = useNavigate()
@@ -11,8 +10,8 @@ export default function Registro() {
     password: '',
     nombre: '',
     email: '',
-    // VULNERABILIDAD: el rol viaja como campo libre en el formulario
-    rol: 'VENDEDOR',
+    // CORRECCION BAC-04: ya no hay campo de rol; el backend crea siempre un VENDEDOR
+    // (RegistroRequest no tiene rol) y solo un ADMIN puede registrar cuentas.
   })
   const [resultado, setResultado] = useState(null)
 
@@ -56,16 +55,9 @@ export default function Registro() {
           <input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         </label>
 
-        <label>
-          Rol
-          <select value={form.rol} onChange={(e) => setForm({ ...form, rol: e.target.value })}>
-            {ROLES.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
-          </select>
-        </label>
+        <p style={{ color: '#6b7280', margin: 0 }}>
+          Solo un administrador con sesion iniciada puede crear cuentas; siempre se crean como vendedor.
+        </p>
 
         <button type="submit">Registrarme</button>
 
@@ -77,4 +69,4 @@ export default function Registro() {
       </form>
     </div>
   )
-}
+}

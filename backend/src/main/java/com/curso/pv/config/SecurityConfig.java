@@ -15,9 +15,10 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
 
 @Configuration
 @EnableWebSecurity
@@ -29,8 +30,12 @@ public class SecurityConfig {
     public SecurityFilterChain cadenaDeSeguridad(HttpSecurity http,
                                                  HttpSessionSecurityContextRepository contextoRepositorio) throws Exception {
         http
-                // VULNERABILIDAD: sin proteccion CSRF
-                .csrf(csrf -> csrf.disable())
+                // CORRECCION BAC-06 (CSRF): token en la cookie XSRF-TOKEN, que axios copia en la
+                // cabecera X-XSRF-TOKEN. Otro sitio no puede leer la cookie ni armar la peticion.
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
+                        .csrfTokenRequestHandler(new SpaCsrfTokenRequestHandler()))
+                // CORRECCION BAC-06 (CORS): lista blanca de CorsConfig.corsConfigurationSource
                 .cors(cors -> { })
                 // VULNERABILIDAD: sin CSP ni demas cabeceras de seguridad
                 .headers(headers -> { })
@@ -52,11 +57,13 @@ public class SecurityConfig {
 
                         // Solo ADMIN
                         .requestMatchers("/api/usuarios/**", "/api/configuracion/**", "/api/diagnostico",
-                                "/api/integraciones/**", "/api/reportes/base-datos").hasAuthority(ADMIN)
+                                "/api/integraciones/**", "/api/reportes/**", "/actuator/**").hasAuthority(ADMIN)
+                        // CORRECCION BAC-03: busqueda global de ventas (devolvia las de todos) y kardex
+                        .requestMatchers("/api/ventas/buscar", "/api/ventas/inventario/**").hasAuthority(ADMIN)
                         .requestMatchers(HttpMethod.POST, "/api/auth/registro").hasAuthority(ADMIN)
                         .requestMatchers(HttpMethod.GET, "/api/pagos/tarjeta", "/api/pagos/configuracion").hasAuthority(ADMIN)
                         .requestMatchers(HttpMethod.POST, "/api/productos/**", "/api/categorias/**").hasAuthority(ADMIN)
-                        .requestMatchers(HttpMethod.PUT, "/api/productos/**").hasAuthority(ADMIN)
+                        .requestMatchers(HttpMethod.PUT, "/api/productos/**", "/api/categorias/**").hasAuthority(ADMIN)
                         .requestMatchers(HttpMethod.DELETE, "/api/productos/**", "/api/categorias/**", "/api/clientes/**").hasAuthority(ADMIN)
 
                         .anyRequest().authenticated())
@@ -71,7 +78,8 @@ public class SecurityConfig {
 
                 // CORRECCION CTRL-02 (ADR-0008): limita intentos de login por IP antes
                 // de que la peticion llegue al controlador / AuthenticationManager.
-                .addFilterBefore(rateLimitLoginFilter(), BasicAuthenticationFilter.class);
+                // Va antes de CsrfFilter para contar tambien los intentos sin token CSRF.
+                .addFilterBefore(rateLimitLoginFilter(), CsrfFilter.class);
 
         return http.build();
     }
