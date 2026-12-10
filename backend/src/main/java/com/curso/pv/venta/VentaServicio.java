@@ -6,10 +6,12 @@ import com.curso.pv.producto.ProductoRepositorio;
 import com.curso.pv.security.UsuarioActual;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -17,6 +19,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 @Service
@@ -24,7 +27,7 @@ public class VentaServicio {
 
     private static final BigDecimal IMPUESTO = new BigDecimal("0.19");
 
-private final VentaRepositorio ventas;
+    private final VentaRepositorio ventas;
     private final VentaConsultasInseguras consultasVenta;
     private final VentaItemRepositorio items;
     private final ProductoRepositorio productos;
@@ -32,6 +35,7 @@ private final VentaRepositorio ventas;
     private final MovimientoConsultasInseguras consultasMovimiento;
     private final ServicioAuditoria auditoria;
     private final UsuarioActual usuarioActual;
+    private final AutorizacionVenta autorizacion;
 
     public VentaServicio(VentaRepositorio ventas,
                          VentaConsultasInseguras consultasVenta,
@@ -40,7 +44,8 @@ private final VentaRepositorio ventas;
                          MovimientoInventarioRepositorio movimientos,
                          MovimientoConsultasInseguras consultasMovimiento,
                          ServicioAuditoria auditoria,
-                         UsuarioActual usuarioActual) {
+                         UsuarioActual usuarioActual,
+                         AutorizacionVenta autorizacion) {
         this.ventas = ventas;
         this.consultasVenta = consultasVenta;
         this.items = items;
@@ -49,6 +54,7 @@ private final VentaRepositorio ventas;
         this.consultasMovimiento = consultasMovimiento;
         this.auditoria = auditoria;
         this.usuarioActual = usuarioActual;
+        this.autorizacion = autorizacion;
     }
 
     // ------------------------------------------------------------------
@@ -81,7 +87,7 @@ private final VentaRepositorio ventas;
      */
     @SuppressWarnings("unchecked")
     public List<Map<String, Object>> agregarAlCarrito(Long productoId, Integer cantidad,
-                                                       BigDecimal precioCliente, HttpServletRequest request) {
+                                                      BigDecimal precioCliente, HttpServletRequest request) {
         List<Map<String, Object>> carrito = carritoDe(request);
 
         Map<String, Object> linea = new HashMap<>();
@@ -134,13 +140,11 @@ private final VentaRepositorio ventas;
     // ------------------------------------------------------------------
 
     /**
-     * VULNERABILIDAD (manipulacion de precios): el total se recalcula usando el
-     * precio y el descuento que llegan en el cuerpo de la peticion, por lo que
-     * un cliente puede comprar productos a cualquier precio o con total 0.
-     * Tampoco se valida el stock disponible.
+     * Mass Assignment corregido: el usuario y el estado ya no vienen del cliente
+     * (CheckoutRequest no los tiene) y el descuento no puede pasar del subtotal.
      */
     @Transactional
-    public Map<String, Object> checkout(Map<String, Object> datos, HttpServletRequest request) {
+    public Map<String, Object> checkout(CheckoutRequest datos, HttpServletRequest request) {
         List<Map<String, Object>> carrito = carritoDe(request);
         Map<String, Object> resultado = new HashMap<>();
 
@@ -151,26 +155,9 @@ private final VentaRepositorio ventas;
 
         Venta venta = new Venta();
         venta.setFolio(generarFolio());
-
-        // VULNERABILIDAD (BAC): el clienteId y el usuarioId los elige el atacante
-        Object clienteId = datos.get("clienteId");
-        if (clienteId != null) {
-            try {
-                venta.setClienteId(Long.valueOf(clienteId.toString()));
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        Object usuarioId = datos.get("usuarioId");
-        if (usuarioId != null) {
-            try {
-                venta.setUsuarioId(Long.valueOf(usuarioId.toString()));
-            } catch (NumberFormatException ignored) {
-            }
-        }
-        if (venta.getUsuarioId() == null) {
-            venta.setUsuarioId(usuarioActual.id());
-        }
-        venta.setObservaciones((String) datos.get("observaciones"));
+        venta.setClienteId(datos.clienteId());
+        venta.setUsuarioId(usuarioActual.id());          // siempre el de la sesion
+        venta.setObservaciones(datos.observaciones());
 
         BigDecimal subtotal = BigDecimal.ZERO;
         List<VentaItem> detalles = new ArrayList<>();
@@ -197,11 +184,10 @@ private final VentaRepositorio ventas;
             detalles.add(item);
         }
 
-        // VULNERABILIDAD: el descuento lo aplica el cliente sin limite
-        Object descuentoEnviado = datos.get("descuento");
-        BigDecimal descuento = descuentoEnviado != null
-                ? new BigDecimal(String.valueOf(descuentoEnviado))
-                : BigDecimal.ZERO;
+        BigDecimal descuento = datos.descuento() != null ? datos.descuento() : BigDecimal.ZERO;
+        if (descuento.compareTo(subtotal) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El descuento no puede superar el subtotal");
+        }
 
         BigDecimal impuesto = subtotal.subtract(descuento).multiply(IMPUESTO);
         BigDecimal total = subtotal.subtract(descuento).add(impuesto);
@@ -210,7 +196,7 @@ private final VentaRepositorio ventas;
         venta.setDescuento(descuento);
         venta.setImpuesto(impuesto);
         venta.setTotal(total);
-        venta.setEstado((String) datos.getOrDefault("estado", "COMPLETADA"));
+        venta.setEstado("COMPLETADA");                   // nunca viene del cliente
         venta.setCreadaEn(LocalDateTime.now());
 
         Venta guardada = ventas.save(venta);
@@ -225,9 +211,8 @@ private final VentaRepositorio ventas;
 
         resultado.put("venta", guardada);
         resultado.put("items", detalles);
-        // VULNERABILIDAD: se registra el payload completo del checkout en la auditoria
         auditoria.registrar(usuarioActual.id(), usuarioActual.username(), "CHECKOUT", "VENTA",
-                guardada.getId(), datos, peticionActual());
+                guardada.getId(), Map.of("ventaId", guardada.getId(), "total", total), peticionActual());
         return resultado;
     }
 
@@ -254,19 +239,24 @@ private final VentaRepositorio ventas;
         movimientos.save(movimiento);
     }
 
+    // Consultas (BOLA: solo las ventas del usuario, el ADMIN ve todas)
+
     @Transactional(readOnly = true)
     public List<Venta> listar() {
-        return ventas.findAll();
+        if (usuarioActual.esAdmin()) {
+            return ventas.findAll();
+        }
+        return ventas.findByUsuarioId(usuarioActual.id());
     }
 
-    // VULNERABILIDAD (SQLi + BAC): cualquiera puede consultar cualquier venta por id
     @Transactional(readOnly = true)
     public Venta obtener(Long id) {
-        return ventas.findById(id).orElse(null);
+        return autorizacion.exigirAcceso(id);
     }
 
     @Transactional(readOnly = true)
     public List<VentaItem> itemsDe(Long ventaId) {
+        autorizacion.exigirAcceso(ventaId);
         return items.porVenta(ventaId);
     }
 
@@ -278,15 +268,19 @@ private final VentaRepositorio ventas;
 
     @Transactional(readOnly = true)
     public List<Venta> porCliente(Long clienteId) {
-        return ventas.findByClienteId(clienteId);
+        List<Venta> todas = ventas.findByClienteId(clienteId);
+        if (usuarioActual.esAdmin()) {
+            return todas;
+        }
+        Long yo = usuarioActual.id();
+        return todas.stream().filter(v -> Objects.equals(v.getUsuarioId(), yo)).toList();
     }
 
-    // VULNERABILIDAD (BAC): cualquier usuario puede anular una venta ajena
     @Transactional
     public Venta anular(Long id, String motivo) {
-        Venta venta = ventas.findById(id).orElse(null);
-        if (venta == null) {
-            return null;
+        Venta venta = autorizacion.exigirAcceso(id);
+        if (motivo != null && motivo.length() > 500) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Motivo demasiado largo");
         }
         venta.setEstado("ANULADA");
         venta.setObservaciones(motivo);

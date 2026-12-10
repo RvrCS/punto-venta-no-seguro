@@ -31,41 +31,33 @@ public class AuthServicio {
         this.passwordEncoder = passwordEncoder;
     }
 
-    // VULNERABILIDAD (BAC-04): el rol lo sigue decidiendo el cliente; es otro hallazgo
+    // Mass Assignment: RegistroRequest no tiene "rol", siempre se crea VENDEDOR.
     @Transactional
-    public Map<String, Object> registrar(Map<String, String> datos, HttpServletRequest request) {
+    public Map<String, Object> registrar(RegistroRequest datos, HttpServletRequest request) {
         Map<String, Object> respuesta = new HashMap<>();
 
-        String username = datos.get("username");
-        String password = datos.get("password");
-        String rol = datos.getOrDefault("rol", "VENDEDOR");
-
-        if (username == null || username.isBlank() || password == null || password.isBlank()) {
-            respuesta.put("error", "Faltan datos de registro");
-            return respuesta;
-        }
-
         // VULNERABILIDAD (SQLi): fuera del alcance de este fix
-        Usuario existente = consultas.porUsername(username);
+        Usuario existente = consultas.porUsername(datos.username());
         if (existente != null) {
             respuesta.put("error", "El usuario ya existe");
             return respuesta;
         }
 
         Usuario usuario = new Usuario();
-        usuario.setUsername(username);
+        usuario.setUsername(datos.username());
         // CORRECCION CRY-03: se hashea antes de guardar
-        usuario.setPassword(passwordEncoder.encode(password));
-        usuario.setNombre(datos.getOrDefault("nombre", username));
-        usuario.setEmail(datos.get("email"));
-        usuario.setRol(rol);
+        usuario.setPassword(passwordEncoder.encode(datos.password()));
+        usuario.setNombre(datos.nombre() != null && !datos.nombre().isBlank() ? datos.nombre() : datos.username());
+        usuario.setEmail(datos.email());
+        usuario.setRol("VENDEDOR");   // el rol nunca viene del cliente
         usuario.setActivo(true);
 
         Usuario guardado = usuarios.save(usuario);
 
-        // CORRECCION DATA-03: se audita sin la contrasena en claro que llego en "datos"
-        Map<String, Object> detalleAuditoria = new HashMap<>(datos);
-        detalleAuditoria.remove("password");
+        // CORRECCION DATA-03: la auditoria no lleva la contrasena
+        Map<String, Object> detalleAuditoria = new HashMap<>();
+        detalleAuditoria.put("username", guardado.getUsername());
+        detalleAuditoria.put("email", guardado.getEmail());
         auditoria.registrar(guardado.getId(), guardado.getUsername(), "REGISTRO", "USUARIO",
                 guardado.getId(), detalleAuditoria, request);
 

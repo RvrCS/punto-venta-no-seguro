@@ -1,5 +1,6 @@
 package com.curso.pv.usuario;
 
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,7 +15,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/usuarios")
-// VULNERABILIDAD (BAC): el controlador no exige rol ADMIN; ese es otro hallazgo (BAC-03)
+// RBAC: todo este controlador es solo para ADMIN (regla en SecurityConfig)
 public class UsuarioControlador {
 
     private final UsuarioServicio servicio;
@@ -40,13 +41,13 @@ public class UsuarioControlador {
     }
 
     @PostMapping
-    public UsuarioDTO crear(@RequestBody Usuario usuario) {
-        return servicio.crear(usuario);
+    public UsuarioDTO crear(@Valid @RequestBody UsuarioRequest datos) {
+        return servicio.crear(datos);
     }
 
     @PutMapping("/{id}")
-    public UsuarioDTO actualizar(@PathVariable Long id, @RequestBody Usuario usuario) {
-        return servicio.actualizar(id, usuario);
+    public UsuarioDTO actualizar(@PathVariable Long id, @Valid @RequestBody UsuarioRequest datos) {
+        return servicio.actualizar(id, datos);
     }
 
     @DeleteMapping("/{id}")

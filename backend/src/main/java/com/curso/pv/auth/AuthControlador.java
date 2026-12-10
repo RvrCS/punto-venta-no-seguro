@@ -2,6 +2,7 @@ package com.curso.pv.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -65,8 +66,9 @@ public class AuthControlador {
         return ResponseEntity.ok(cuerpo);
     }
 
+    // @Valid: se rechazan datos mal formados con 400 antes de llegar al servicio
     @PostMapping("/registro")
-    public ResponseEntity<?> registro(@RequestBody Map<String, String> datos, HttpServletRequest request) {
+    public ResponseEntity<?> registro(@Valid @RequestBody RegistroRequest datos, HttpServletRequest request) {
         return ResponseEntity.ok(servicio.registrar(datos, request));
     }
 
