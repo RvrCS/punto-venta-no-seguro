@@ -6,7 +6,9 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record UsuarioRequest(
-        @NotBlank @Size(min = 3, max = 50) String username,
+        // CORRECCION XSS-03: mismo patron que RegistroRequest; el username se muestra en el
+        // encabezado de la app, asi que no admite etiquetas HTML ni comillas
+        @NotBlank @Size(min = 3, max = 50) @Pattern(regexp = "^[A-Za-z0-9._-]+$") String username,
         @Size(max = 72) String password,
         @NotBlank @Size(max = 100) String nombre,
         @Email @Size(max = 120) String email,

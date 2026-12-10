@@ -62,8 +62,8 @@ export default function Dashboard() {
         <ul>
           {stock.map((p) => (
             <li key={p.id}>
-              {/* VULNERABILIDAD (XSS almacenado): la descripcion se renderiza como HTML */}
-              <span dangerouslySetInnerHTML={{ __html: p.descripcion ?? '' }} /> — stock {p.stock}
+              {/* CORRECCION XSS-01: React escapa el texto; ya no se interpreta como HTML */}
+              <span>{p.descripcion ?? ''}</span> — stock {p.stock}
             </li>
           ))}
         </ul>

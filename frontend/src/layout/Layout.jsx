@@ -59,8 +59,8 @@ export default function Layout() {
           <strong>Supermercado El Vendedor</strong>
 
           <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-            {/* VULNERABILIDAD: el nombre de usuario se inyecta como HTML sin escapar */}
-            <span dangerouslySetInnerHTML={{ __html: usuario?.username ?? '' }} />
+            {/* CORRECCION XSS-01: React escapa el texto; ya no se interpreta como HTML */}
+            <span>{usuario?.username ?? ''}</span>
             <button
               onClick={async () => {
                 await logout()

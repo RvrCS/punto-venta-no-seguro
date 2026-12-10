@@ -68,8 +68,8 @@ export default function Categorias() {
             <tr key={c.id}>
               <td>{c.id}</td>
               <td>{c.nombre}</td>
-              {/* VULNERABILIDAD (XSS): la descripcion de la categoria se renderiza como HTML */}
-              <td dangerouslySetInnerHTML={{ __html: c.descripcion ?? '' }} />
+              {/* CORRECCION XSS-01: React escapa el texto; ya no se interpreta como HTML */}
+              <td>{c.descripcion ?? ''}</td>
               <td>
                 {esAdmin() && <button onClick={() => eliminar(c.id)}>Eliminar</button>}
               </td>
