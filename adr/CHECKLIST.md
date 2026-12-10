@@ -15,13 +15,13 @@ Leyenda: ✅ cumple · ❌ no cumple · 🔧 corregido en este avance · ⏭️ 
 |-----|---------------------------------------------------------------------|--------|----------|-------|--------|-----------|
 | 1.1 | Toda ruta exige autenticación salvo las públicas explícitas         | 🔧     | BAC-01, BAC-02 | A01 | Elevation of privilege, Information disclosure, Tampering | `config/SecurityConfig.java:45-48`: solo login, logout, `/api/salud`, `/actuator/health` y `/error` son públicas. `/api/reportes/base-datos` (BAC-02) ya pide sesión. ADR-0001 |
 | 1.2 | Deny by default                                                     | 🔧     | BAC-01   | A01   | Elevation of privilege | `.anyRequest().authenticated()`: toda ruta nueva nace protegida. ADR-0001 |
-| 1.3 | Funciones administrativas restringidas por rol en el backend (BFLA) | ❌     | BAC-03, BAC-02 | A01 | Elevation of privilege, Tampering | No hay `hasAuthority`/`@PreAuthorize` en `avance-2`: un VENDEDOR hace `PUT`/`DELETE /api/usuarios/{id}` (`usuario/UsuarioControlador.java:17`) y lee `/api/reportes/base-datos` |
-| 1.4 | El cliente no puede asignarse rol ni campos privilegiados           | ❌     | BAC-04, BAC-03 | A01 | Elevation of privilege, Spoofing | `auth/AuthServicio.java:35-58`: el registro toma `rol` del body; `usuario/UsuarioServicio.java:84`: el `PUT` acepta `"rol":"ADMIN"` |
-| 1.5 | Cada acceso por id verifica la propiedad del objeto (BOLA/IDOR)     | ❌     | BAC-05   | A01   | Tampering, Information disclosure, Repudiation | `venta/VentaServicio.java:262-266, 284-296` y `venta/VentaControlador.java:92, 103`: el vendedor lee y anula la venta 2 del cajero |
-| 1.6 | La identidad se toma de la sesión, no del body/URL                  | ❌     | BAC-05   | A01   | Spoofing, Repudiation | `venta/VentaServicio.java:155`: `usuarioId`/`clienteId` del checkout vienen del body; `security/UsuarioActual.java:56`, `venta/Venta.java:21` |
-| 1.7 | El control del frontend no es la única barrera                      | ❌     | BAC-03   | A01   | Elevation of privilege | `frontend/src/App.jsx:21` y `frontend/src/layout/Layout.jsx:21` ocultan rutas según el rol de `localStorage`, pero el backend no repite el control de rol (1.3) |
-| 1.8 | CORS restringido a orígenes conocidos                               | ❌     | BAC-06   | A05   | Spoofing, Information disclosure, Tampering | `config/CorsConfig.java:18-21`: `allowedOriginPatterns("*")` + `allowCredentials(true)` |
-| 1.9 | Protección CSRF activa                                              | ❌     | BAC-06   | A05   | Tampering, Spoofing | `config/SecurityConfig.java:30`: `csrf.disable()`. `SameSite=Strict` (SES-01) lo mitiga en parte, pero no hay token |
+| 1.3 | Funciones administrativas restringidas por rol en el backend (BFLA) | 🔧     | BAC-03, BAC-02 | A01 | Elevation of privilege, Tampering | `config/SecurityConfig.java:59-67`: usuarios, configuración, diagnóstico, integraciones, reportes, actuator, registro, búsqueda global de ventas, kardex, búsqueda por tarjeta y escritura del catálogo exigen `ROL_ADMIN`. `RbacTest`, `RbacCsrfCorsTest`. ADR-0010 |
+| 1.4 | El cliente no puede asignarse rol ni campos privilegiados           | 🔧     | BAC-04, BAC-03 | A01 | Elevation of privilege, Spoofing | DTO con `@Valid`: `auth/RegistroRequest.java` (sin `rol`, siempre VENDEDOR), `usuario/UsuarioRequest.java` (`rol` solo `ADMIN\|VENDEDOR`), `venta/CheckoutRequest.java` (sin `usuarioId` ni `estado`). `MassAssignmentRegistroTest`, `ValidacionEsquemaTest`. ADR-0010 |
+| 1.5 | Cada acceso por id verifica la propiedad del objeto (BOLA/IDOR)     | 🔧     | BAC-05   | A01   | Tampering, Information disclosure, Repudiation | `venta/AutorizacionVenta.java` (403 si la venta es ajena, 404 si no existe) en `VentaServicio.obtener/itemsDe/anular`; `listar`/`porCliente` y `PagoServicio` filtran por el vendedor; `/api/ventas/buscar` solo ADMIN. `BolaVentaTest`. ADR-0010 |
+| 1.6 | La identidad se toma de la sesión, no del body/URL                  | 🔧     | BAC-05   | A01   | Spoofing, Repudiation | `venta/VentaServicio.java`: el checkout usa `usuarioActual.id()`; se eliminó `UsuarioActual.usuarioForzado()` (`security/UsuarioActual.java:55`). ADR-0010 |
+| 1.7 | El control del frontend no es la única barrera                      | 🔧     | BAC-03   | A01   | Elevation of privilege | El frontend oculta según el rol (`frontend/src/App.jsx`, `frontend/src/layout/Layout.jsx`), pero cada regla está en el backend (1.3, 1.5): editar `localStorage` solo cambia el menú. ADR-0010 |
+| 1.8 | CORS restringido a orígenes conocidos                               | 🔧     | BAC-06   | A05   | Spoofing, Information disclosure, Tampering | `config/CorsConfig.java:34`: lista blanca `app.cors.origenes` (por defecto `http://localhost:5173`). `RbacCsrfCorsTest`. ADR-0010 |
+| 1.9 | Protección CSRF activa                                              | 🔧     | BAC-06   | A05   | Tampering, Spoofing | `config/SecurityConfig.java:35-37`: token en la cookie `XSRF-TOKEN` + cabecera `X-XSRF-TOKEN` (`config/SpaCsrfTokenRequestHandler.java`). `RbacCsrfCorsTest`. ADR-0010 |
 
 ## 2. XSS y CSP
 
@@ -90,10 +90,10 @@ Leyenda: ✅ cumple · ❌ no cumple · 🔧 corregido en este avance · ⏭️ 
 
 | Familia | 🔧 Corregido | ❌ Pendiente |
 |---|---|---|
-| 1. Broken Access Control | 2 | 7 |
+| 1. Broken Access Control | 9 | 0 |
 | 2. XSS y CSP | 1 | 4 |
 | 3. SSRF | 2 | 3 |
 | 4. Exposición de datos sensibles | 2 | 5 |
 | 5. Criptografía | 1 | 5 |
 | 6. Gestión de sesiones | 4 | 4 |
-| **Total** | **12** | **28** |
+| **Total** | **19** | **21** |

@@ -10,7 +10,7 @@ export default function FacturaDetalle() {
   const [error, setError] = useState(null)
 
   useEffect(() => {
-    // VULNERABILIDAD (BAC): la API no verifica que la venta pertenezca al usuario
+    // CORRECCION BAC-05: la API responde 403 si la venta (o sus pagos) es de otro vendedor
     cliente
       .get(`/ventas/${id}`)
       .then((r) => setVenta(r.data))

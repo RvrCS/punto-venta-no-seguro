@@ -13,7 +13,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/reportes")
-// VULNERABILIDAD (BAC): los reportes son accesibles sin autenticacion
+// CORRECCION BAC-02/BAC-03: todo /api/reportes/** exige ROL_ADMIN (SecurityConfig).
 public class ReporteControlador {
 
     private final ReporteServicio servicio;

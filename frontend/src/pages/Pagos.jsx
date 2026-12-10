@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import cliente from '../api/client'
+import { useAuth } from '../auth/ContextoAuth.jsx'
 
 const METODOS = ['TARJETA', 'EFECTIVO', 'TRANSFERENCIA']
 
 export default function Pagos() {
+  // El vendedor ve y cobra solo sus ventas; la busqueda por tarjeta es solo ADMIN (BAC-03/05)
+  const { esAdmin } = useAuth()
   const navegar = useNavigate()
   const [pagos, setPagos] = useState([])
   const [numero, setNumero] = useState('')
@@ -120,8 +123,12 @@ export default function Pagos() {
         <h2>Pagos registrados</h2>
 
         <form onSubmit={buscarTarjeta} style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-          <input placeholder="Buscar por numero de tarjeta" value={numero} onChange={(e) => setNumero(e.target.value)} />
-          <button type="submit">Buscar</button>
+          {esAdmin() && (
+            <>
+              <input placeholder="Buscar por numero de tarjeta" value={numero} onChange={(e) => setNumero(e.target.value)} />
+              <button type="submit">Buscar</button>
+            </>
+          )}
           <button type="button" onClick={cargar}>
             Ver todos
           </button>
@@ -161,4 +168,4 @@ export default function Pagos() {
       </section>
     </div>
   )
-}
+}

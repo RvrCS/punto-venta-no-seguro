@@ -52,6 +52,10 @@ spring:
   # a crear el InMemoryUserDetailsManager que leeria estas propiedades.
 
 app:
+  # CORRECCION BAC-06: origenes que pueden llamar a la API con credenciales (CORS).
+  # Separados por coma; se puede sobreescribir con la variable APP_CORS_ORIGENES.
+  cors:
+    origenes: ${APP_CORS_ORIGENES:http://localhost:5173}
   # CORRECCION CTRL-03 (ADR-0009): secretos fuera del codigo. Vienen de variables
   # de entorno (.env, fuera de Git); sin valor por defecto, para que el arranque
   # falle en vez de usar un secreto de ejemplo si falta alguna en produccion.
@@ -87,4 +91,4 @@ logging:
     com.curso.pv: DEBUG
     org.hibernate.SQL: DEBUG
   file:
-    name: /app/logs/punto-venta.log
+    name: /app/logs/punto-venta.log

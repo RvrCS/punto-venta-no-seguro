@@ -9,17 +9,16 @@ const ENLACES = [
   { a: '/clientes', texto: 'Clientes' },
   { a: '/facturas', texto: 'Facturas' },
   { a: '/pagos', texto: 'Pagos' },
-  { a: '/reportes', texto: 'Reportes' },
+  { a: '/reportes', texto: 'Reportes', soloAdmin: true },
   { a: '/usuarios', texto: 'Usuarios', soloAdmin: true },
-  { a: '/diagnostico', texto: 'Diagnostico' },
+  { a: '/diagnostico', texto: 'Diagnostico', soloAdmin: true },
 ]
 
 export default function Layout() {
   const { usuario, logout, esAdmin } = useAuth()
   const navegar = useNavigate()
 
-  // VULNERABILIDAD (BAC): los enlaces se filtran en el frontend, pero las rutas
-  // siguen siendo accesibles y la API no comprueba el rol en ningun momento
+  // Los enlaces se filtran por comodidad; la API repite el control por rol (BAC-03)
   const visibles = ENLACES.filter((e) => !e.soloAdmin || esAdmin())
 
   return (
@@ -78,9 +77,9 @@ export default function Layout() {
         </main>
 
         <footer style={{ padding: '0.75rem 1.25rem', borderTop: '1px solid #e5e7eb', color: '#6b7280' }}>
-          <Link to="/diagnostico">Diagnostico del sistema</Link>
+          {esAdmin() && <Link to="/diagnostico">Diagnostico del sistema</Link>}
         </footer>
       </div>
     </div>
   )
-}
+}

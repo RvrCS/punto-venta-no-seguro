@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import cliente from '../api/client'
+import { useAuth } from '../auth/ContextoAuth.jsx'
 
 export default function Dashboard() {
+  const { esAdmin } = useAuth()
   const [resumen, setResumen] = useState(null)
   const [stock, setStock] = useState([])
   const [ventas, setVentas] = useState([])
 
   useEffect(() => {
-    cliente.get('/reportes/resumen').then((r) => setResumen(r.data)).catch(() => {})
+    // Los reportes globales son solo para ADMIN; el vendedor ve sus propias ventas
+    if (esAdmin()) {
+      cliente.get('/reportes/resumen').then((r) => setResumen(r.data)).catch(() => {})
+    }
     cliente.get('/productos/stock-bajo').then((r) => setStock(r.data)).catch(() => {})
     cliente.get('/ventas').then((r) => setVentas((r.data ?? []).slice(0, 5))).catch(() => {})
   }, [])
@@ -87,4 +92,4 @@ const estilosTabla = {
   width: '100%',
   borderCollapse: 'collapse',
   textAlign: 'left',
-}
+}

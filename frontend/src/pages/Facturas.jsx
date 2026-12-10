@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import cliente from '../api/client'
+import { useAuth } from '../auth/ContextoAuth.jsx'
 
 export default function Facturas() {
+  const { esAdmin } = useAuth()
   const [ventas, setVentas] = useState([])
   const [filtros, setFiltros] = useState({ estado: '', desde: '' })
   const [error, setError] = useState(null)
@@ -25,7 +27,7 @@ export default function Facturas() {
 
   const anular = async (id) => {
     if (!window.confirm('Anular esta venta?')) return
-    // VULNERABILIDAD (BAC): cualquier usuario puede anular ventas ajenas
+    // BOLA: la API solo deja anular ventas propias (o cualquiera si es ADMIN)
     await cliente.post(`/ventas/${id}/anular`, null, { params: { motivo: 'Anulada desde la interfaz' } })
     cliente.get('/ventas').then((r) => setVentas(r.data))
   }
@@ -34,6 +36,8 @@ export default function Facturas() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <h1>Facturas</h1>
 
+      {/* La busqueda global es solo para ADMIN; el vendedor ve aqui solo sus ventas */}
+      {esAdmin() && (
       <form onSubmit={buscar} style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <label>
           Estado
@@ -59,6 +63,7 @@ export default function Facturas() {
 
         <button type="submit">Filtrar</button>
       </form>
+      )}
 
       {error && <pre style={{ color: 'crimson' }}>{JSON.stringify(error, null, 2)}</pre>}
 
@@ -100,4 +105,4 @@ export default function Facturas() {
       </table>
     </div>
   )
-}
+}

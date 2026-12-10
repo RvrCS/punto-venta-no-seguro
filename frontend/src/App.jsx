@@ -18,9 +18,9 @@ import Usuarios from './pages/Usuarios.jsx'
 import Diagnostico from './pages/Diagnostico.jsx'
 import NoEncontrado from './pages/NoEncontrado.jsx'
 
-// VULNERABILIDAD (BAC): el guard solo mira el rol guardado en localStorage,
-// que el usuario puede editar desde el navegador. La API tampoco valida nada,
-// asi que la proteccion es puramente cosmetica.
+// El guard solo evita mostrar pantallas que el usuario no puede usar. La proteccion
+// real esta en el backend: aunque alguien edite localStorage para verse como ADMIN,
+// la API responde 403 (CORRECCION BAC-03).
 function RutaProtegida({ children, soloAdmin = false }) {
   const { usuario, cargando, esAdmin } = useAuth()
 
@@ -49,16 +49,16 @@ function App() {
             >
               <Route path="/" element={<Dashboard />} />
               <Route path="/productos" element={<Productos />} />
-              <Route path="/productos/nuevo" element={<ProductoForm />} />
-              <Route path="/productos/:id/editar" element={<ProductoForm />} />
+              <Route path="/productos/nuevo" element={<RutaProtegida soloAdmin><ProductoForm /></RutaProtegida>} />
+              <Route path="/productos/:id/editar" element={<RutaProtegida soloAdmin><ProductoForm /></RutaProtegida>} />
               <Route path="/categorias" element={<Categorias />} />
               <Route path="/clientes" element={<Clientes />} />
               <Route path="/punto-venta" element={<PuntoVenta />} />
               <Route path="/pagos" element={<Pagos />} />
               <Route path="/facturas" element={<Facturas />} />
               <Route path="/facturas/:id" element={<FacturaDetalle />} />
-              <Route path="/reportes" element={<Reportes />} />
-              <Route path="/diagnostico" element={<Diagnostico />} />
+              <Route path="/reportes" element={<RutaProtegida soloAdmin><Reportes /></RutaProtegida>} />
+              <Route path="/diagnostico" element={<RutaProtegida soloAdmin><Diagnostico /></RutaProtegida>} />
               <Route
                 path="/usuarios"
                 element={
@@ -77,4 +77,4 @@ function App() {
   )
 }
 
-export default App
+export default App

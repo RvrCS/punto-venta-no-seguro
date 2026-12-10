@@ -74,11 +74,11 @@ public class AuthControlador {
 
     @PostMapping("/logout")
     public ResponseEntity<?> logout(HttpServletRequest request) {
-        // VULNERABILIDAD: no se invalida la sesion en el servidor,
-        // la cookie sigue siendo valida despues del cierre de sesion
+        // CORRECCION SES-02: se invalida la sesion en el servidor (con todo y carrito),
+        // asi la cookie deja de servir y nadie hereda la sesion en el mismo equipo.
         HttpSession sesion = request.getSession(false);
         if (sesion != null) {
-            sesion.removeAttribute("carrito");
+            sesion.invalidate();
         }
         SecurityContextHolder.clearContext();
         return ResponseEntity.ok(Map.of("mensaje", "Sesion cerrada"));

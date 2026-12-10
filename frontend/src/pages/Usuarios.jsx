@@ -20,11 +20,21 @@ export default function Usuarios() {
     evento.preventDefault()
     setError(null)
     try {
-      // VULNERABILIDAD (BAC): la API acepta el rol y la contrasena desde el cliente
+      // CORRECCION BAC-03/04: solo un ADMIN llega aqui (la API lo exige) y el backend
+      // valida cada campo. Solo se mandan los campos del formulario; al editar, una
+      // contrasena vacia significa "no cambiarla".
+      const datos = {
+        username: form.username,
+        nombre: form.nombre,
+        email: form.email,
+        rol: form.rol,
+        activo: form.activo,
+      }
+      if (form.password) datos.password = form.password
       if (editando) {
-        await cliente.put(`/usuarios/${editando}`, form)
+        await cliente.put(`/usuarios/${editando}`, datos)
       } else {
-        await cliente.post('/usuarios', form)
+        await cliente.post('/usuarios', datos)
       }
       setForm(VACIO)
       setEditando(null)
@@ -62,9 +72,14 @@ export default function Usuarios() {
           <input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
         </label>
         <label>
-          {/* VULNERABILIDAD: el campo de contrasena se envia en texto plano */}
           Contrasena
-          <input value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          <input
+            type="password"
+            autoComplete="new-password"
+            placeholder={editando ? '(sin cambios)' : 'minimo 8 caracteres'}
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+          />
         </label>
         <label>
           Nombre
@@ -81,6 +96,15 @@ export default function Usuarios() {
             <option value="VENDEDOR">VENDEDOR</option>
           </select>
         </label>
+        {/* El admin puede desactivar una cuenta sin borrarla */}
+        <label>
+          <input
+            type="checkbox"
+            checked={!!form.activo}
+            onChange={(e) => setForm({ ...form, activo: e.target.checked })}
+          />
+          Activo
+        </label>
         <button type="submit">{editando ? 'Actualizar' : 'Crear'}</button>
         {editando && (
           <button type="button" onClick={() => { setEditando(null); setForm(VACIO) }}>
@@ -96,8 +120,7 @@ export default function Usuarios() {
           <tr>
             <th>ID</th>
             <th>Usuario</th>
-            {/* VULNERABILIDAD: la contrasena se lista en la tabla de usuarios */}
-            <th>Contrasena</th>
+            <th>Estado</th>
             <th>Nombre</th>
             <th>Email</th>
             <th>Rol</th>
@@ -109,12 +132,12 @@ export default function Usuarios() {
             <tr key={u.id}>
               <td>{u.id}</td>
               <td>{u.username}</td>
-              <td>{u.password}</td>
+              <td>{u.activo ? 'Activo' : 'Pendiente / inactivo'}</td>
               <td>{u.nombre}</td>
               <td>{u.email}</td>
               <td>{u.rol}</td>
               <td>
-                <button onClick={() => { setEditando(u.id); setForm(u) }}>Editar</button>
+                <button onClick={() => { setEditando(u.id); setForm({ ...VACIO, ...u, password: '' }) }}>Editar</button>
                 {' | '}
                 <button onClick={() => eliminar(u.id)}>Eliminar</button>
               </td>
@@ -124,4 +147,4 @@ export default function Usuarios() {
       </table>
     </div>
   )
-}
+}

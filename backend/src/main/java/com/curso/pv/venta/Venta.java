@@ -18,8 +18,8 @@ public class Venta extends BaseEntity {
     @Column(name = "cliente_id")
     private Long clienteId;
 
-    // VULNERABILIDAD: el vendedor se toma del cuerpo de la peticion,
-    // por lo que se pueden atribuir ventas a otro usuario
+    // CORRECCION BAC-05: VentaServicio.checkout lo toma siempre de la sesion
+    // (UsuarioActual), nunca del cuerpo de la peticion
     @Column(name = "usuario_id")
     private Long usuarioId;
 
