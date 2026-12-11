@@ -23,7 +23,13 @@ spring:
     name: punto-venta-backend
 
   datasource:
-    url: jdbc:mysql://mysql:3306/punto_venta?useSSL=false&allowPublicKeyRetrieval=true
+    # CORRECCION CRY (5.6, ADR-0011): la conexion a MySQL va cifrada (TLS).
+    # sslMode=REQUIRED exige que el canal este cifrado (si MySQL no ofrece TLS,
+    # la conexion falla en vez de caer en claro silenciosamente); no valida el
+    # certificado del servidor contra una CA porque MySQL 8.4 solo trae uno
+    # autofirmado que genera el propio contenedor -- igual que nginx (ver
+    # frontend/Dockerfile). Antes: useSSL=false, la conexion viajaba en claro.
+    url: jdbc:mysql://mysql:3306/punto_venta?sslMode=REQUIRED&allowPublicKeyRetrieval=true
     # CORRECCION HARD-03: usuario de minimo privilegio; las credenciales llegan por
     # variables de entorno (.env fuera de Git), no estan en el codigo.
     username: ${SPRING_DATASOURCE_USERNAME}
@@ -52,16 +58,6 @@ spring:
   # a crear el InMemoryUserDetailsManager que leeria estas propiedades.
 
 app:
-  # CORRECCION BAC-06: origenes que pueden llamar a la API con credenciales (CORS).
-  # Separados por coma; se puede sobreescribir con la variable APP_CORS_ORIGENES.
-  cors:
-    origenes: ${APP_CORS_ORIGENES:http://localhost:5173}
-  # CORRECCION SSRF-01/02/03 (ADR-0012): proveedores a los que el backend puede llamar
-  # desde /api/integraciones (solo https y puerto 443). Separados por coma, por ejemplo
-  # APP_INTEGRACIONES_HOSTS=api.pagadora.com,api.facturacion.com
-  # Vacio = ninguno: las integraciones quedan cerradas hasta que se configuren.
-  integraciones:
-    hosts-permitidos: ${APP_INTEGRACIONES_HOSTS:}
   # CORRECCION CTRL-03 (ADR-0009): secretos fuera del codigo. Vienen de variables
   # de entorno (.env, fuera de Git); sin valor por defecto, para que el arranque
   # falle en vez de usar un secreto de ejemplo si falta alguna en produccion.
@@ -73,6 +69,13 @@ app:
   entorno: "produccion"
   facturacion:
     api-token: ${FACTURACION_API_TOKEN}
+  # CORRECCION CRY-01 (ADR-0010): clave simetrica para cifrar el PAN en reposo
+  # (CifradorTarjeta, AES-256-GCM). Mismo patron que el resto de app.*: viene
+  # de .env, sin valor por defecto, y el arranque falla si falta o si no tiene
+  # el tamano correcto (ver CifradorTarjeta).
+  cifrado:
+    pan-clave: ${PAN_CIFRADO_CLAVE}
+
 # CORRECCION HARD-02: actuator minimo. Solo /actuator/health, sin detalles
 # (nada de env, configprops, heapdump, beans, mappings...).
 management:
@@ -97,4 +100,4 @@ logging:
     com.curso.pv: DEBUG
     org.hibernate.SQL: DEBUG
   file:
-    name: /app/logs/punto-venta.log
+    name: /app/logs/punto-venta.log

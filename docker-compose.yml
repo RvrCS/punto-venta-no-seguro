@@ -45,7 +45,10 @@ services:
       mysql:
         condition: service_healthy
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/punto_venta?useSSL=false&allowPublicKeyRetrieval=true
+      # CORRECCION CRY (5.6, ADR-0011): sslMode=REQUIRED en vez de useSSL=false;
+      # ver el comentario junto a spring.datasource.url en application.yml.
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/punto_venta?sslMode=REQUIRED&allowPublicKeyRetrieval=true
+      # CORRECCION HARD-03: el backend se conecta con el usuario de minimo privilegio
       SPRING_DATASOURCE_USERNAME: ${DB_APP_USER:?Falta DB_APP_USER en .env}
       SPRING_DATASOURCE_PASSWORD: ${DB_APP_PASSWORD:?Falta DB_APP_PASSWORD en .env}
       # CORRECCION CTRL-03 (ADR-0009): secretos de aplicacion desde .env, fuera de Git.
@@ -55,8 +58,8 @@ services:
       SMTP_USER: ${SMTP_USER:?Falta SMTP_USER en .env}
       SMTP_PASSWORD: ${SMTP_PASSWORD:?Falta SMTP_PASSWORD en .env}
       FACTURACION_API_TOKEN: ${FACTURACION_API_TOKEN:?Falta FACTURACION_API_TOKEN en .env}
-      # CORRECCION SSRF (ADR-0012): proveedores a los que el backend puede llamar (https, 443)
-      APP_INTEGRACIONES_HOSTS: ${APP_INTEGRACIONES_HOSTS:-}
+      # CORRECCION CRY-01 (ADR-0010): clave de cifrado del PAN en reposo.
+      PAN_CIFRADO_CLAVE: ${PAN_CIFRADO_CLAVE:?Falta PAN_CIFRADO_CLAVE en .env}
     # CORRECCION HARD-01: el proceso no puede ganar privilegios (setuid/sudo)
     security_opt:
       - no-new-privileges:true
@@ -78,7 +81,10 @@ services:
     depends_on:
       - backend
     ports:
+      # CORRECCION CRY (5.6, ADR-0011): 80 ya solo redirige a 443 (ver
+      # frontend/nginx.conf); la app real se sirve por HTTPS en 5443.
       - "5173:80"
+      - "5443:443"
     networks:
       - pv-net
 
