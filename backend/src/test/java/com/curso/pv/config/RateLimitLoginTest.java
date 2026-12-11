@@ -32,7 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * todas igual de "no bloqueadas" (ninguna 429) y testeSextaPeticionRecibe429
  * fallaria.
  * VERDE: con el filtro registrado, la sexta peticion en la misma ventana
- * responde 429 con cabecera Retry-After.
+ * responde 429 con cabecera Retry-After y el cuerpo {"codigo":"TOO_MANY_ATTEMPTS", ...}.
  */
 @WebMvcTest(controllers = SaludController.class)
 @Import(SecurityConfig.class)
@@ -64,7 +64,7 @@ class RateLimitLoginTest {
     }
 
     @Test
-    @DisplayName("Al superar el umbral, el login responde 429 con Retry-After")
+    @DisplayName("Al superar el umbral, el login responde 429 con Retry-After y codigo TOO_MANY_ATTEMPTS")
     void sextaPeticionEnLaMismaVentanaRecibe429() throws Exception {
         for (int i = 0; i < RateLimitLoginFilter.MAX_INTENTOS; i++) {
             mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON).content(CUERPO)
@@ -75,7 +75,9 @@ class RateLimitLoginTest {
                         .header("X-Forwarded-For", "10.0.1.2"))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().is(429))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
-                        .exists("Retry-After"));
+                        .exists("Retry-After"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.codigo").value("TOO_MANY_ATTEMPTS"));
     }
 
     @Test

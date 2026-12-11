@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -27,6 +28,9 @@ public class RateLimitLoginFilter extends OncePerRequestFilter {
 
     static final int MAX_INTENTOS = 5;
     static final long VENTANA_MS = 60_000; // 1 minuto
+
+    /** Codigo de error que el frontend puede usar para distinguir este caso de otros 4xx. */
+    static final String CODIGO_TOO_MANY_ATTEMPTS = "TOO_MANY_ATTEMPTS";
 
     private final ConcurrentHashMap<String, AtomicReference<Ventana>> intentosPorIp = new ConcurrentHashMap<>();
     private final Clock reloj;
@@ -73,11 +77,12 @@ public class RateLimitLoginFilter extends OncePerRequestFilter {
     }
 
     private void responder429(HttpServletResponse response, long retryAfterSegundos) throws IOException {
-        response.setStatus(429); // HttpStatus.TOO_MANY_REQUESTS
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value()); // 429
         response.setHeader("Retry-After", String.valueOf(retryAfterSegundos));
         response.setContentType("application/json");
         response.getWriter().write(
-                "{\"error\":\"Demasiados intentos de inicio de sesion. Intenta de nuevo en unos segundos.\"}");
+                "{\"codigo\":\"" + CODIGO_TOO_MANY_ATTEMPTS + "\","
+                        + "\"error\":\"Demasiados intentos de inicio de sesion. Intenta de nuevo en unos segundos.\"}");
     }
 
     /**
