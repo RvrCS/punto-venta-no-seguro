@@ -20,10 +20,30 @@ docker compose up --build
 
 | Servicio | URL | Credenciales |
 |---|---|---|
-| Frontend | http://localhost:5173 | - |
-| Backend API | http://localhost:8080/api/salud | - |
-| Adminer (BD) | http://localhost:8081 | servidor `mysql`, usuario `root`, password `root123` |
-| MySQL (host) | localhost:3307 | `root` / `root123` |
+| Frontend (HTTPS) | https://localhost:5443 | - |
+| Frontend (HTTP, redirige a HTTPS) | http://localhost:5173 | - |
+| Backend API (vía proxy de nginx) | https://localhost:5443/api/salud | - |
+| Adminer (BD) | http://localhost:8081 | servidor `mysql`, usuario de la app en `.env` (`DB_APP_USER`) |
+| MySQL (host) | localhost:3307 | usuario `root` en `.env` (`MYSQL_ROOT_PASSWORD`) |
+
+CORRECCION CRY (5.6, ADR-0011): nginx sirve HTTPS con un certificado
+autofirmado (generado en `frontend/Dockerfile`); el navegador va a mostrar
+una advertencia de "conexión no privada/no confiable" la primera vez —
+es esperable con un certificado autofirmado y no indica que algo falló.
+Hay que aceptarla ("Avanzado" → "Continuar a localhost") para usar la app.
+El puerto 5173 (HTTP) ya solo redirige a 5443 (HTTPS), no sirve nada en claro.
+
+CORRECCION CTRL-01 (ADR-0007): el backend ya no publica el puerto 8080 al
+host. Con `docker compose up`, la única puerta de entrada a la API es el
+frontend (nginx hace *proxy* de `/api/` hacia el backend); todas las
+pruebas con curl/Postman/PowerShell deben apuntar a
+`https://localhost:5443/api/...` (no a `http://localhost:5173/...`, que
+ahora solo redirige, ni a `http://localhost:8080/...`). El backend sigue
+escuchando en el 8080 solo dentro de la red interna de Docker (`pv-net`).
+Como el certificado es autofirmado (5.6), cada cliente necesita decirle
+explícitamente que confíe en él para esta prueba: `curl -k`,
+`Invoke-RestMethod -SkipCertificateCheck` en PowerShell 7+, o en Postman
+desactivar "SSL certificate verification" en Settings.
 
 Usuarios sembrados (VULNERABILIDAD: passwords en texto plano):
 - `admin` / `admin` (ADMIN)
@@ -70,15 +90,26 @@ cd backend && ./mvnw spring-boot:run
 cd frontend && npm install && npm run dev
 ```
 
-El `.env.example` documenta las credenciales. En esta versión el backend las
-tiene escritas en `application.yml` (VULNERABILIDAD: configuración en código).
+El `.env.example` documenta las variables necesarias. CORRECCION CTRL-03
+(ADR-0009): ya no hay secretos escritos en `application.yml`; son
+referencias `${VARIABLE}` sin valor por defecto. Para `./mvnw
+spring-boot:run` (fuera de Docker, donde `docker-compose.yml` no inyecta
+nada) hay que exportarlas antes, por ejemplo:
+
+```bash
+set -a; source .env; set +a   # con un .env ya creado a partir de .env.example
+cd backend && ./mvnw spring-boot:run
+```
+
+Sin estas variables el backend no arranca (falla rápido con un error claro
+en vez de usar un secreto de ejemplo).
 
 # Vulnerabilidades típicas que el proyecto tiene:
 - No sanitiza los datos en el envío desde el frontend
 - No sanitiza los datos en la recepción en el backend
 - Broken Access Control
 - Permite SQL Injection
-- Permite XSS (Cross-Site Scripting) 
+- Permite XSS (Cross-Site Scripting)
 - No implementa políticas de Seguridad de Contenido como prevención.
 - Permite SSRF (Server-Side Request Forgery).
 - Expone de datos sensibles.
@@ -108,4 +139,3 @@ Pistas de metodología:
 - Observa qué cabeceras viajan en las respuestas (algunas cookies no se pueden
   leer desde JavaScript y solo aparecen interceptando la respuesta HTTP).
 - Prueba los endpoints de la API directamente, sin pasar por el frontend.
-
